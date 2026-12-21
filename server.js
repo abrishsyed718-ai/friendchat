@@ -33,7 +33,6 @@ app.get('/img/:k/:w',async(req,res)=>{
 });
 
 // ---- Storage: one JSON document (Postgres if DATABASE_URL, else data.json) ----
-let db={users:{},servers:{},msgs:{}},saveFn=async()=>{};
 
 let db={users:{},servers:{},msgs:{}},saveFn=async()=>{};
 
