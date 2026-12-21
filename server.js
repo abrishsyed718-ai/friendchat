@@ -44,7 +44,7 @@ async function load(){
       database:process.env.DB_NAME,
       user:process.env.DB_USER,
       password:process.env.DB_PASSWORD,
-      ssl:false
+      ssl:{rejectUnauthorized:false}
     });
 
     await pool.query('create table if not exists kv(k text primary key,v jsonb)');
