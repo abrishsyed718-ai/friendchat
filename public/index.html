@@ -1,0 +1,255 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>FriendChat</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;background:#313338;color:#dbdee1;font:15px system-ui,Segoe UI,sans-serif;display:flex;overflow:hidden}
+input{width:100%;padding:10px;margin:6px 0;background:#1e1f22;border:0;border-radius:4px;color:#fff;font-size:15px;outline:0}
+button{cursor:pointer;border:0;border-radius:4px;background:#5865f2;color:#fff;padding:9px 14px;font-size:14px}button.alt{background:#4e5058}
+#login{margin:auto;background:#2b2d31;padding:32px;border-radius:8px;width:340px}#login h2{margin:0 0 12px;color:#fff}#login button{width:100%;margin-top:8px}#err{color:#f23f42;min-height:20px;font-size:13px}
+#app{display:none;width:100%;height:100%}
+#rail{width:72px;background:#1e1f22;padding:10px 0;display:flex;flex-direction:column;align-items:center;gap:8px;overflow:auto}
+.ic{width:48px;height:48px;border-radius:50%;background:#313338;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;font-weight:600;position:relative;flex:none}
+.ic:hover,.ic.act{border-radius:16px;background:#5865f2}.ic.add{color:#23a55a}.ic.dot:after{content:"";position:absolute;right:-2px;top:-2px;width:12px;height:12px;background:#f23f42;border-radius:50%;border:2px solid #1e1f22}
+#col{width:240px;background:#2b2d31;display:flex;flex-direction:column}#chead{border-bottom:1px solid #1e1f22;padding:8px}#clist{flex:1;overflow:auto;padding:8px}
+.sh{font-weight:700;color:#fff;padding:6px}h5{margin:14px 4px 4px;font-size:12px;color:#949ba4;display:flex;justify-content:space-between}h5 span{cursor:pointer;font-size:16px}
+.item{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:4px;cursor:pointer;color:#949ba4}.item:hover{background:#35373c;color:#dbdee1}.item.act{background:#404249;color:#fff}.item.unr{color:#fff;font-weight:700}
+.vm{display:flex;align-items:center;gap:8px;padding:2px 8px 2px 28px;font-size:13px;color:#949ba4}.vm .av{width:20px;height:20px;font-size:11px}
+.bd{background:#f23f42;color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;margin-left:auto}.mut{color:#949ba4;font-size:13px;padding:4px}
+.av{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;position:relative;flex:none}
+.av i{position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:#80848e;border:2px solid #2b2d31}.av i.on{background:#23a55a}
+#upanel{background:#232428;padding:8px}.me{display:flex;align-items:center;gap:8px;color:#fff}.vc{color:#23a55a;font-size:13px;margin-bottom:6px}.vb{display:flex;gap:6px;margin-bottom:8px}.vb button{background:#383a40;padding:6px 10px;flex:1}.vb button.on{background:#5865f2}.vb .x{background:#da373c}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}#top{padding:12px 16px;border-bottom:1px solid #1e1f22;font-weight:600;color:#fff;display:flex;gap:14px;align-items:center}
+.tab{font-weight:400;color:#949ba4;cursor:pointer;padding:3px 8px;border-radius:4px}.tab:hover{background:#35373c}.tab.act{background:#404249;color:#fff}.tab.green{background:#248046;color:#fff}
+#fr{flex:1;padding:16px;overflow:auto;display:none}.row{display:flex;align-items:center;gap:10px;padding:10px;border-top:1px solid #3f4147}.row .nm{flex:1;color:#fff}.row small{display:block;color:#949ba4}.row button{background:#383a40;padding:6px 10px;margin-left:4px}
+#chat{flex:1;display:none;flex-direction:column;min-height:0}#msgs{flex:1;overflow:auto;padding:12px 16px}
+.m{display:flex;gap:12px;margin:12px 0}.m b{color:#fff}.m small{color:#949ba4;margin-left:8px;font-size:12px}.m div.t{white-space:pre-wrap;word-break:break-word}.m img{max-width:300px;max-height:240px;border-radius:6px;display:block;margin-top:4px}
+#bar{display:flex;gap:6px;padding:0 16px 18px;position:relative}#bar input{margin:0;flex:1;background:#383a40}#bar button{background:#383a40}
+.pop{position:absolute;bottom:62px;right:16px;background:#2b2d31;border:1px solid #1e1f22;border-radius:8px;padding:8px;display:none;width:340px;max-height:320px;overflow:auto;z-index:5}
+#emo span{font-size:24px;cursor:pointer;padding:3px;display:inline-block}#gr img{width:48%;margin:1%;cursor:pointer;border-radius:4px}.pop small{color:#949ba4}
+#mem{width:220px;background:#2b2d31;padding:8px;overflow:auto;display:none}
+#call{display:none;flex-direction:column;background:#1e1f22;max-height:55%}#grid{display:flex;flex-wrap:wrap;gap:8px;padding:8px;overflow:auto;justify-content:center}
+.tile{position:relative;width:220px;height:140px;background:#111214;border-radius:8px;overflow:hidden;cursor:pointer}.tile video{width:100%;height:100%;object-fit:contain}.tile span{position:absolute;left:6px;bottom:4px;background:#000a;padding:1px 6px;border-radius:4px;font-size:12px}
+
+.av img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+.m{position:relative}.macts{display:none;position:absolute;right:8px;top:-10px;background:#313338;border:1px solid #1e1f22;border-radius:4px}.m:hover .macts{display:flex}.macts span{padding:3px 8px;cursor:pointer}
+.item .del{margin-left:auto;display:none}.item:hover .del{display:inline}
+#typ{height:20px;padding:0 16px;font-size:12px;color:#949ba4}
+#modal{display:none;position:fixed;inset:0;background:#000a;z-index:20;align-items:center;justify-content:center}#mbox{background:#2b2d31;border-radius:8px;width:400px;max-width:94vw;max-height:90vh;overflow:auto}
+.ban{height:120px;background:#5865f2 center/cover no-repeat;border-radius:8px 8px 0 0}.big .av{width:84px;height:84px;font-size:36px;border:6px solid #2b2d31;margin:-42px 0 0 16px}.big .av i{display:none}
+@media(max-width:800px){#mem,#col{width:150px}#mem{display:none!important}}
+</style></head><body>
+<div id="login"><h2>FriendChat</h2><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password"><div id="err"></div>
+<button onclick="auth('login')">Log in</button><button class="alt" onclick="auth('register')">Create account</button></div>
+<div id="app"><div id="rail"><div class="ic" id="home" title="Home" onclick="goHome()">🏠</div><div id="svs" style="display:contents"></div>
+<div class="ic add" title="Create or join a server" onclick="addSrv()">＋</div></div>
+<div id="col"><div id="chead"></div><div id="clist"></div><div id="upanel"></div></div>
+<div id="main"><div id="top"></div>
+<div id="call"><div id="grid"></div></div>
+<div id="fr"></div>
+<div id="chat"><div id="msgs"></div><div id="typ"></div><div id="bar"><input id="t" placeholder="Message" autocomplete="off"><button onclick="tog('emo')">😀</button><button onclick="tog('gifs');gs('')">GIF</button><button onclick="send()">Send</button>
+<div class="pop" id="emo"></div><div class="pop" id="gifs"><input id="q" placeholder="Search Tenor GIFs" oninput="gs(this.value)"><div id="gr"></div><small>Powered by Tenor</small></div></div></div></div>
+<div id="mem"></div></div>
+<div id="modal" onclick="if(event.target==this)closeM()"><div id="mbox"></div></div><input type="file" id="fi" accept="image/*" hidden>
+<script src="/socket.io/socket.io.js"></script><script>
+const s=io(),$=i=>document.getElementById(i);
+const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const colr=n=>'hsl('+([...n].reduce((a,c)=>a+c.charCodeAt(0),0)*47%360)+' 55% 45%)';
+const av=(n,on,k)=>`<div class="av" style="background:${colr(n)}">${esc(n[0].toUpperCase())}${k&&HA[k]?`<img src="/img/${k}/a?t=${imgv}" onerror="this.remove()">`:''}${on===undefined?'':`<i class="${on?'on':''}"></i>`}</div>`;
+let S=null,view={t:'home',tab:'online'},cur=null,unread={},lastCh={},authed=false;
+const dmRoom=k=>'d:'+[S.key,k].sort().join('|');
+const curSrv=()=>S.servers.find(x=>x.id==view.sid);
+let HA={},imgv=1;
+function canMod(){const sv=view.t=='ch'&&curSrv();return !!sv&&(sv.owner==S.key||(sv.mods||[]).includes(S.key))}
+
+// ----- login -----
+function auth(k){s.emit(k,{u:$('u').value,p:$('p').value},r=>{if(r.err)$('err').textContent=r.err;else localStorage.tok=r.token})}
+$('p').onkeydown=e=>{if(e.key=='Enter')auth('login')};
+s.on('connect',()=>{if(localStorage.tok)s.emit('resume',localStorage.tok,r=>{if(r.err)delete localStorage.tok;else if(cur)openRoom(cur)})});
+s.on('state',st=>{S=st;HA={};HA[S.key]=S.a;S.friends.concat(S.inReq,S.outReq,...S.servers.map(v=>v.members)).forEach(u=>HA[u.key]=u.a);if(!authed){authed=true;$('login').style.display='none';$('app').style.display='flex'}
+ if(view.t=='ch'&&!curSrv())goHome();else if(view.t=='ch'&&!curSrv().channels.some(c=>c.id==view.ch))openSrv(view.sid);if(view.t=='dm'&&!S.friends.some(f=>f.key==view.k))goHome();render()});
+
+// ----- navigation -----
+function goHome(){view={t:'home',tab:view.tab||'online'};cur=null;render()}
+function openSrv(id){const sv=S.servers.find(x=>x.id==id);openCh(id,sv.channels.some(c=>c.id==lastCh[id]&&c.type=='text')?lastCh[id]:sv.channels.find(c=>c.type=='text').id)}
+function openCh(sid,ch){view={t:'ch',sid,ch};lastCh[sid]=ch;openRoom(`c:${sid}:${ch}`);render()}
+function openDM(k){view={t:'dm',k};openRoom(dmRoom(k));render()}
+function openRoom(room){cur=room;unread[room]=0;$('msgs').innerHTML='';
+ s.emit('hist',room,l=>{if(cur==room){l.forEach(add);$('msgs').scrollTop=1e9}})}
+function addSrv(){const c=prompt('Type a name to CREATE a server,\nor type the invite code of a friend\'s server to JOIN:');if(!c)return;
+ const code=/^[0-9A-F]{8}$/.test(c.trim().toUpperCase())&&confirm('Join a server with this invite code?\n(OK = Join, Cancel = create a server named "'+c+'")');
+ s.emit(code?'sjoin':'screate',c.trim(),r=>{if(r.err)alert(r.err);else openSrv(r.id)})}
+function newCh(sid,type){const n=prompt('New '+type+' channel name:');if(n)s.emit('chcreate',{sid,name:n,type})}
+function copyInv(c){navigator.clipboard&&navigator.clipboard.writeText(c);alert('Invite code: '+c+'\nSend it to friends. They click ＋ and paste it to join.')}
+
+// ----- rendering -----
+function render(){
+ const dmUn=S.friends.some(f=>unread[dmRoom(f.key)]);
+ $('home').className='ic'+(view.t!='ch'?' act':'')+(dmUn||S.inReq.length?' dot':'');
+ $('svs').innerHTML=S.servers.map(v=>`<div class="ic${view.t=='ch'&&view.sid==v.id?' act':''}" title="${esc(v.name)}" onclick="openSrv('${v.id}')">${esc(v.name.slice(0,2))}</div>`).join('');
+ renderCol();renderMain();renderMem();
+}
+function renderCol(){
+ if(view.t!='ch'){
+  $('chead').innerHTML=`<div class="item${view.t=='home'?' act':''}" onclick="goHome()">👥 Friends${S.inReq.length?`<b class="bd">${S.inReq.length}</b>`:''}</div>`;
+  $('clist').innerHTML='<h5>DIRECT MESSAGES</h5>'+(S.friends.map(f=>{const r=dmRoom(f.key);
+   return`<div class="item${view.t=='dm'&&view.k==f.key?' act':''}${unread[r]?' unr':''}" onclick="openDM('${f.key}')">${av(f.name,f.on,f.key)}<span>${esc(f.name)}</span>${S.voice[r]?'📞':''}${unread[r]?'<b class="bd">!</b>':''}</div>`}).join('')||'<p class="mut">Add friends to start chatting.</p>');
+ }else{
+  const sv=curSrv();
+  $('chead').innerHTML=`<div class="sh">${esc(sv.name)}</div><div class="item" onclick="copyInv('${sv.invite}')">🔗 Invite: ${sv.invite}</div><div class="item" onclick="srvMenu('${sv.id}')">⚙️ Server options</div>`;
+  const mod=canMod();const grp=(type,label)=>`<h5>${label}${mod?`<span onclick="newCh('${sv.id}','${type}')">＋</span>`:''}</h5>`+sv.channels.filter(c=>c.type==type).map(c=>{const r=`c:${sv.id}:${c.id}`;
+   if(type=='text')return`<div class="item${view.ch==c.id?' act':''}${unread[r]?' unr':''}" onclick="openCh('${sv.id}','${c.id}')"># ${esc(c.name)}${delB(sv.id,c.id,mod)}</div>`;
+   return`<div class="item" onclick="joinCall('${r}')">🔊 ${esc(c.name)}${delB(sv.id,c.id,mod)}</div>`+(S.voice[r]||[]).map(n=>`<div class="vm">${av(n)}${esc(n)}</div>`).join('')}).join('');
+  $('clist').innerHTML=grp('text','TEXT CHANNELS')+grp('voice','VOICE CHANNELS');
+ }
+ $('upanel').innerHTML=(inCall?`<div class="vc">🔊 Voice connected</div><div class="vb"><button class="${muted()?'':'on'}" onclick="toggleMic()">${muted()?'🔇':'🎤'}</button><button class="${cam?'on':''}" onclick="toggleCam()">📷</button><button class="${scr?'on':''}" onclick="toggleScr()">🖥</button><button class="x" onclick="leaveCall()">✖</button></div>`:'')
+  +`<div class="me" style="cursor:pointer" onclick="editProfile()">${av(S.me,true,S.key)}<b>${esc(S.me)}</b></div>`;
+}
+function renderMain(){
+ const home=view.t=='home';$('fr').style.display=home?'block':'none';$('chat').style.display=home?'none':'flex';
+ if(home){
+  const n=S.inReq.length,tabs=[['online','Online'],['all','All'],['pending','Pending'+(n?` (${n})`:'')],['add','Add Friend']];
+  $('top').innerHTML='👥 Friends '+tabs.map(([k,l])=>`<span class="tab${view.tab==k?(k=='add'?' green':' act'):''}" onclick="view.tab='${k}';render()">${l}</span>`).join('');
+  if(view.tab=='add'){if($('fr').dataset.tab!='add'){$('fr').dataset.tab='add';
+    $('fr').innerHTML='<h3 style="color:#fff">Add Friend</h3><div class="mut">Type your friend\'s username to send a friend request.</div><div style="display:flex;gap:8px;max-width:500px"><input id="fn" placeholder="Username" onkeydown="if(event.key==\'Enter\')addF()"><button onclick="addF()">Send request</button></div><div id="fm" class="mut"></div>'}}
+  else{$('fr').dataset.tab=view.tab;
+   const row=(u,sub,btns)=>`<div class="row">${av(u.name,u.on,u.key)}<div class="nm" style="cursor:pointer" onclick="profile('${u.key}')">${esc(u.name)}<small>${sub}</small></div>${btns}</div>`;
+   let h='';
+   if(view.tab=='pending'){
+    h=S.inReq.map(u=>row(u,'Incoming request',`<button onclick="s.emit('facc','${u.key}')">✔ Accept</button><button onclick="s.emit('frm','${u.key}')">✖</button>`)).join('')
+     +S.outReq.map(u=>row(u,'Outgoing request',`<button onclick="s.emit('frm','${u.key}')">✖ Cancel</button>`)).join('')||'<p class="mut">No pending requests.</p>';
+   }else{
+    const l=S.friends.filter(f=>view.tab=='all'||f.on);
+    h=l.map(f=>row(f,f.on?'Online':'Offline',`<button onclick="openDM('${f.key}')">💬</button><button onclick="if(confirm('Remove friend?'))s.emit('frm','${f.key}')">✖</button>`)).join('')||'<p class="mut">Nobody here yet. Use "Add Friend".</p>';
+   }
+   $('fr').innerHTML=h}
+ }else{
+  const ch=view.t=='ch'?curSrv().channels.find(c=>c.id==view.ch):null;
+  $('top').innerHTML=view.t=='ch'?'# '+esc(ch?ch.name:''):'@ '+esc(S.friends.find(f=>f.key==view.k).name)+`<span class="tab" onclick="joinCall(dmRoom('${view.k}'))">📞 Call</span>`;
+  $('t').placeholder='Message '+(view.t=='ch'?'#'+(ch?ch.name:''):'@'+S.friends.find(f=>f.key==view.k).name);
+ }
+}
+function renderMem(){
+ const m=$('mem');if(view.t!='ch'){m.style.display='none';return}
+ m.style.display='block';const sv=curSrv(),f=a=>a.map(u=>`<div class="item" onclick="profile('${u.key}')">${av(u.name,u.on,u.key)}<span>${esc(u.name)}${u.key==sv.owner?' 👑':(sv.mods||[]).includes(u.key)?' 🛡':''}</span></div>`).join('');
+ m.innerHTML=`<h5>ONLINE — ${sv.members.filter(u=>u.on).length}</h5>`+f(sv.members.filter(u=>u.on))+`<h5>OFFLINE — ${sv.members.filter(u=>!u.on).length}</h5>`+f(sv.members.filter(u=>!u.on));
+}
+function addF(){s.emit('fadd',$('fn').value,r=>{$('fm').textContent=r.err||r.ok;$('fm').style.color=r.err?'#f23f42':'#23a55a';if(r.ok)$('fn').value=''})}
+
+// ----- messages -----
+function add(m){const d=document.createElement('div');d.className='m';d.dataset.id=m.id;d._m=m;
+ const body=document.createElement('div'),h=document.createElement('b');h.textContent=m.user;
+ const t=document.createElement('small');t.textContent=new Date(m.t).toLocaleString([],{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'});
+ body.append(h,t);const x=document.createElement('div');x.className='t';x.textContent=m.text||'';body.append(x);
+ if(m.edited){const e=document.createElement('small');e.textContent=' (edited)';x.append(e)}
+ if(m.gif){const i=document.createElement('img');i.src=m.gif;body.append(i)}
+ d.innerHTML=av(m.user,undefined,m.k);d.append(body);
+ if(m.k){d.firstChild.style.cursor=h.style.cursor='pointer';d.firstChild.onclick=h.onclick=()=>profile(m.k)}
+ const mine=m.k==S.key;
+ if(mine||canMod()){const a=document.createElement('div');a.className='macts';const ed=mine&&m.text;
+  a.innerHTML=(ed?'<span title="Edit">✏️</span>':'')+'<span title="Delete">🗑</span>';const sp=a.querySelectorAll('span');
+  if(ed)sp[0].onclick=()=>{const v=prompt('Edit message',d._m.text);if(v&&v.trim())s.emit('medit',{room:cur,id:m.id,text:v})};
+  sp[sp.length-1].onclick=()=>{if(confirm('Delete this message?'))s.emit('mdel',{room:cur,id:m.id})};d.append(a)}
+ const bx=$('msgs'),end=bx.scrollTop+bx.clientHeight>=bx.scrollHeight-100;bx.append(d);if(end)bx.scrollTop=bx.scrollHeight}
+s.on('mupd',({room,id,text})=>{if(room!=cur)return;const d=document.querySelector('.m[data-id="'+id+'"]');if(!d)return;d._m.text=text;
+ const x=d.querySelector('.t');x.textContent=text;const e=document.createElement('small');e.textContent=' (edited)';x.append(e)});
+s.on('mdel',({room,id})=>{if(room!=cur)return;const d=document.querySelector('.m[data-id="'+id+'"]');d&&d.remove()});
+const typers={};let lastT=0;
+$('t').oninput=()=>{if(cur&&Date.now()-lastT>2500){lastT=Date.now();s.emit('typing',cur)}};
+s.on('typing',({room,name})=>{(typers[room]=typers[room]||{})[name]=Date.now();showTyp()});
+function showTyp(){const o=typers[cur]||{},now=Date.now(),n=Object.keys(o).filter(k=>now-o[k]<4000);
+ $('typ').textContent=n.length?(n.length>2?'Several people are typing…':n.join(' and ')+(n.length>1?' are':' is')+' typing…'):''}
+setInterval(showTyp,1000);
+s.on('msg',({room,m})=>{if(typers[room])delete typers[room][m.user];if(room==cur){add(m);showTyp()}else{unread[room]=1;if(S)render()}});
+function send(gif){const v=$('t').value;if(!cur||(!v.trim()&&!gif))return;s.emit('msg',{room:cur,text:gif?'':v,gif});if(!gif)$('t').value='';tog('')}
+$('t').onkeydown=e=>{if(e.key=='Enter')send()};
+const E='😀😁😂🤣😊😍😘😎🤔😢😭😡👍👎👏🙏💪🔥❤️💔🎉✨🥳😴🙄😅🤝👀💯✅❌🎮🎧🍕☕😇🤩😜🤗😱🥺😤🤯🫡💀👋🙌🎂🌹⭐🌙☀️🐱🐶'.match(/\p{Extended_Pictographic}(\uFE0F)?/gu);
+$('emo').innerHTML=E.map(e=>`<span>${e}</span>`).join('');
+$('emo').onclick=e=>{if(e.target.tagName=='SPAN'){$('t').value+=e.target.textContent;$('t').focus()}};
+function tog(id){['emo','gifs'].forEach(x=>$(x).style.display=(x==id&&$(x).style.display!='block')?'block':'none')}
+let to;function gs(q){clearTimeout(to);to=setTimeout(async()=>{try{
+ const r=await(await fetch('/api/gifs?q='+encodeURIComponent(q))).json();
+ if(r.error=='nokey')$('gr').textContent='GIF search is not set up yet. The owner needs to add a Tenor API key on the server.';
+ else if(r.error)$('gr').textContent='GIF search failed. Try again.';
+ else $('gr').innerHTML=r.results.map(g=>`<img src="${esc(g.p)}" data-u="${esc(g.u)}">`).join('')||'No GIFs found.';
+ }catch(e){$('gr').textContent='GIF search failed.'}},250)}
+$('gr').onclick=e=>{if(e.target.tagName=='IMG')send(e.target.dataset.u)};
+
+// ===== Calls: voice, video, screen share (WebRTC) =====
+const ICE=[{urls:'stun:stun.l.google.com:19302'}];
+let mic=null,cam=null,scr=null,inCall=false;const peers={},tiles={};
+const muted=()=>mic&&!mic.getAudioTracks()[0].enabled;
+const mkEl=t=>document.createElement(t);
+function tile(st,pid,label,local){if(tiles[st.id])return;
+ const d=mkEl('div'),v=mkEl('video'),n=mkEl('span');d.className='tile';v.autoplay=true;v.playsInline=true;v.muted=!!local;v.srcObject=st;n.textContent=label;
+ d.onclick=()=>v.requestFullscreen&&v.requestFullscreen();d.append(v,n);$('grid').append(d);tiles[st.id]={d,pid}}
+function untile(id){const t=tiles[id];if(t){t.d.remove();delete tiles[id]}}
+const localStreams=()=>[mic,cam,scr].filter(Boolean);
+function mk(id,user){
+ const pc=new RTCPeerConnection({iceServers:ICE}),p={pc,user,polite:s.id>id,making:false,ignore:false};peers[id]=p;
+ localStreams().forEach(st=>st.getTracks().forEach(t=>pc.addTrack(t,st)));
+ pc.onicecandidate=e=>e.candidate&&s.emit('signal',{to:id,data:{c:e.candidate}});
+ pc.onnegotiationneeded=async()=>{try{p.making=true;await pc.setLocalDescription();s.emit('signal',{to:id,data:{d:pc.localDescription}})}catch(e){console.error(e)}finally{p.making=false}};
+ pc.ontrack=e=>{if(e.streams[0])tile(e.streams[0],id,user)};return p}
+s.on('call-peers',l=>l.forEach(p=>mk(p.id,p.user)));
+s.on('signal',async({from,user,data})=>{
+ if(!inCall)return;if(data.rm){untile(data.rm);return}
+ const p=peers[from]||mk(from,user);
+ try{if(data.d){const clash=data.d.type=='offer'&&(p.making||p.pc.signalingState!='stable');p.ignore=!p.polite&&clash;if(p.ignore)return;
+   await p.pc.setRemoteDescription(data.d);if(data.d.type=='offer'){await p.pc.setLocalDescription();s.emit('signal',{to:from,data:{d:p.pc.localDescription}})}}
+  else if(data.c){try{await p.pc.addIceCandidate(data.c)}catch(e){if(!p.ignore)throw e}}}catch(e){console.error(e)}});
+function drop(id){const p=peers[id];if(p){p.pc.close();delete peers[id]}Object.keys(tiles).forEach(k=>{if(tiles[k].pid==id)untile(k)})}
+s.on('call-left',drop);
+async function joinCall(room){
+ if(inCall)leaveCall();
+ try{mic=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){alert('Allow the microphone to join. (Calls need https or localhost.)');return}
+ inCall=true;$('call').style.display='flex';tile(mic,s.id,'You',true);s.emit('call-join',room);renderCol()}
+function share(st){st.getTracks().forEach(t=>Object.values(peers).forEach(p=>p.pc.addTrack(t,st)))}
+function stopStream(st){st.getTracks().forEach(t=>{t.stop();Object.values(peers).forEach(p=>p.pc.getSenders().forEach(se=>{if(se.track===t)p.pc.removeTrack(se)}))});
+ untile(st.id);Object.keys(peers).forEach(id=>s.emit('signal',{to:id,data:{rm:st.id}}))}
+function toggleMic(){const t=mic.getAudioTracks()[0];t.enabled=!t.enabled;renderCol()}
+async function toggleCam(){
+ if(cam){stopStream(cam);cam=null;renderCol();return}
+ try{cam=await navigator.mediaDevices.getUserMedia({video:true})}catch(e){alert('Camera not available.');return}
+ share(cam);tile(cam,s.id,'You',true);renderCol()}
+async function toggleScr(){
+ if(scr){stopStream(scr);scr=null;renderCol();return}
+ try{scr=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true})}catch(e){return}
+ const x=scr;share(x);tile(x,s.id,'You (screen)',true);renderCol();
+ x.getVideoTracks()[0].onended=()=>{if(scr===x){stopStream(x);scr=null;renderCol()}}}
+function leaveCall(){if(!inCall)return;localStreams().forEach(st=>st.getTracks().forEach(t=>t.stop()));mic=cam=scr=null;
+ Object.keys(peers).forEach(drop);Object.keys(tiles).forEach(untile);inCall=false;$('call').style.display='none';s.emit('call-leave');renderCol()}
+
+// ===== profiles, banners, server options =====
+const delB=(sid,ch,m)=>m?`<span class="del" onclick="event.stopPropagation();delCh('${sid}','${ch}')">🗑</span>`:'';
+function delCh(sid,ch){if(confirm('Delete this channel and its messages?'))s.emit('chdel',{sid,ch})}
+function showM(html){$('mbox').innerHTML=html;$('modal').style.display='flex'}
+function closeM(){$('modal').style.display='none'}
+function userObj(k){if(k==S.key)return{name:S.me,key:k,on:true,a:S.a,b:S.b};
+ for(const l of [S.friends,S.inReq,S.outReq,...S.servers.map(v=>v.members)]){const u=l.find(x=>x.key==k);if(u)return u}}
+const banner=(k,has)=>`<div class="ban" style="${has?`background-image:url(/img/${k}/b?t=${imgv})`:''}"></div>`;
+function profile(k){const u=userObj(k);if(!u)return;const sv=view.t=='ch'?curSrv():null;let b='';
+ if(k==S.key)b='<button onclick="editProfile()">Edit profile</button>';
+ else{if(S.friends.some(f=>f.key==k))b+=`<button onclick="closeM();openDM('${k}')">💬 Message</button>`;
+  if(sv&&sv.members.some(m=>m.key==k)&&k!=sv.owner){const isMod=(sv.mods||[]).includes(k);
+   if(sv.owner==S.key)b+=`<button class="alt" onclick="s.emit('mod',{sid:'${sv.id}',k:'${k}',on:${!isMod}});closeM()">${isMod?'Remove moderator':'Make moderator 🛡'}</button>`;
+   if(canMod()&&!(isMod&&sv.owner!=S.key))b+=`<button class="alt" onclick="if(confirm('Kick this member?')){s.emit('kick',{sid:'${sv.id}',k:'${k}'});closeM()}">Kick</button>`}}
+ const role=sv?(k==sv.owner?' 👑 Owner':(sv.mods||[]).includes(k)?' 🛡 Moderator':''):'';
+ showM(banner(k,u.b)+`<div class="big">${av(u.name,u.on,k)}</div><div style="padding:8px 16px 16px"><h3 style="margin:4px 0;color:#fff">${esc(u.name)}</h3><div class="mut">${u.on?'Online':'Offline'}${role}</div><div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${b}</div></div>`)}
+function editProfile(){
+ showM(banner(S.key,S.b)+`<div class="big">${av(S.me,undefined,S.key)}</div><div style="padding:8px 16px 16px"><h3 style="margin:4px 0;color:#fff">${esc(S.me)}</h3>`
+ +['a','b'].map(w=>`<h5>${w=='a'?'PROFILE PICTURE':'BANNER'}</h5><div style="display:flex;gap:6px;flex-wrap:wrap"><button onclick="upl('${w}')">Upload</button><button onclick="gifPick(u=>setImg('${w}',{url:u}))">GIF search</button><button onclick="linkImg('${w}')">Link</button><button class="alt" onclick="setImg('${w}',{})">Remove</button></div>`).join('')
+ +'<div class="mut" style="margin-top:10px">Pictures and GIFs both work. Uploads can be up to 10 MB. You can also use GIF search or a link.</div></div>')}
+function linkImg(w){const u=prompt('Paste an https:// image or GIF link');if(u)setImg(w,{url:u})}
+function setImg(w,o){s.emit('setimg',{kind:w,...o},r=>{if(r&&r.err)alert(r.err);else{imgv++;setTimeout(editProfile,350)}})}
+let upKind='a';function upl(w){upKind=w;$('fi').value='';$('fi').click()}
+$('fi').onchange=()=>{const f=$('fi').files[0];if(!f)return;if(f.size>10e6)return alert('Too big (max 10 MB). Use GIF search or a link instead.');
+ const r=new FileReader();r.onload=()=>setImg(upKind,{data:r.result});r.readAsDataURL(f)};
+let gpCb,gpT;
+function gifPick(cb){gpCb=cb;showM('<div style="padding:12px"><input id="gq" placeholder="Search Tenor GIFs" oninput="gp(this.value)"><div id="gg"></div><small class="mut">Powered by Tenor</small></div>');gp('')}
+function gp(q){clearTimeout(gpT);gpT=setTimeout(async()=>{try{const r=await(await fetch('/api/gifs?q='+encodeURIComponent(q))).json();
+ $('gg').innerHTML=r.error=='nokey'?'GIF search is not set up yet (needs a Tenor key).':r.error?'Search failed.':r.results.map(g=>`<img src="${esc(g.p)}" data-u="${esc(g.u)}" style="width:48%;margin:1%;cursor:pointer;border-radius:4px">`).join('');
+ $('gg').onclick=e=>{if(e.target.tagName=='IMG'){const u=e.target.dataset.u;closeM();gpCb(u)}}}catch(e){}},250)}
+function srvMenu(id){const sv=S.servers.find(x=>x.id==id);
+ showM(`<div style="padding:16px"><h3 style="color:#fff;margin-top:0">${esc(sv.name)}</h3>`+(sv.owner==S.key
+  ?`<button style="background:#da373c" onclick="if(confirm('Delete this server for everyone? This cannot be undone.')){s.emit('sdel','${id}');closeM()}">Delete server</button>`
+  :`<button style="background:#da373c" onclick="if(confirm('Leave this server?')){s.emit('sleave','${id}');closeM()}">Leave server</button>`)
+  +'<div class="mut" style="margin-top:12px">👑 The owner can make members moderators 🛡 by clicking their name in the member list. Moderators can delete messages, kick members and add or delete channels.</div></div>')}
+</script></body></html>
