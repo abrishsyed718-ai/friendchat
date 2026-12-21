@@ -34,20 +34,46 @@ app.get('/img/:k/:w',async(req,res)=>{
 
 // ---- Storage: one JSON document (Postgres if DATABASE_URL, else data.json) ----
 let db={users:{},servers:{},msgs:{}},saveFn=async()=>{};
+
+let db={users:{},servers:{},msgs:{}},saveFn=async()=>{};
+
 async function load(){
-  if(process.env.DATABASE_URL){
-    pool=new (require('pg').Pool)({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});
+  if(process.env.DB_HOST){
+    pool=new (require('pg').Pool)({
+      host:process.env.DB_HOST,
+      port:Number(process.env.DB_PORT||5432),
+      database:process.env.DB_NAME,
+      user:process.env.DB_USER,
+      password:process.env.DB_PASSWORD,
+      ssl:false
+    });
+
     await pool.query('create table if not exists kv(k text primary key,v jsonb)');
     await pool.query('create table if not exists media(id text primary key,data bytea)');
-    const r=await pool.query("select v from kv where k='db'");if(r.rows[0])db=r.rows[0].v;
-    saveFn=()=>pool.query("insert into kv values('db',$1) on conflict(k) do update set v=$1",[JSON.stringify(db)]);
+
+    const r=await pool.query("select v from kv where k='db'");
+    if(r.rows[0])db=r.rows[0].v;
+
+    saveFn=()=>pool.query(
+      "insert into kv values('db',$1) on conflict(k) do update set v=$1",
+      [JSON.stringify(db)]
+    );
   }else{
-    const F=DIR+'/data.json';if(fs.existsSync(F))db=JSON.parse(fs.readFileSync(F));
+    const F=DIR+'/data.json';
+    if(fs.existsSync(F))db=JSON.parse(fs.readFileSync(F));
     saveFn=async()=>fs.writeFileSync(F,JSON.stringify(db));
   }
-  db.users=db.users||{};db.servers=db.servers||{};db.msgs=db.msgs||{};
-  Object.values(db.users).forEach(u=>{u.friends=u.friends||[];u.inReq=u.inReq||[];u.outReq=u.outReq||[]});
+
+  db.users=db.users||{};
+  db.servers=db.servers||{};
+  db.msgs=db.msgs||{};
+  Object.values(db.users).forEach(u=>{
+    u.friends=u.friends||[];
+    u.inReq=u.inReq||[];
+    u.outReq=u.outReq||[];
+  });
 }
+
 let tm;const save=()=>{clearTimeout(tm);tm=setTimeout(()=>saveFn().catch(console.error),800)};
 
 // ---- helpers ----
