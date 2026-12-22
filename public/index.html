@@ -132,7 +132,7 @@ function renderCol(){
  if(view.t!='ch'){
   $('chead').innerHTML=`<div class="item${view.t=='home'?' act':''}" onclick="goHome()">👥 Friends${S.inReq.length?`<b class="bd">${S.inReq.length}</b>`:''}</div>`;
   $('clist').innerHTML='<h5>DIRECT MESSAGES</h5>'+(S.friends.map(f=>{const r=dmRoom(f.key);
-   return`<div class="item${view.t=='dm'&&view.k==f.key?' act':''}${unread[r]?' unr':''}" onclick="openDM('${f.key}')">${av(f.name,f.on,f.key)}<span>${esc(f.name)}</span>${S.voice[r]?'📞':''}${unread[r]?'<b class="bd">!</b>':''}</div>`}).join('')||'<p class="mut">Add friends to start chatting.</p>');
+   return`<div class="item${view.t=='dm'&&view.k==f.key?' act':''}${unread[r]?' unr':''}" onclick="openDM('${f.key}')">${av(f.name,f.on,f.key)}<span>${esc(f.name)}</span>${S.voice[r]?'📞':''}${unread[r]?`<b class="bd">${unread[r]}</b>`:''}</div>`}).join('')||'<p class="mut">Add friends to start chatting.</p>');
  }else{
   const sv=curSrv();
   $('chead').innerHTML=`<div class="sh">${esc(sv.name)}</div><div class="item" onclick="copyInv('${sv.invite}')">🔗 Invite: ${sv.invite}</div><div class="item" onclick="srvMenu('${sv.id}')">⚙️ Server options</div>`;
@@ -200,7 +200,7 @@ function showTyp(){const o=typers[cur]||{},now=Date.now(),n=Object.keys(o).filte
  $('typ').textContent=n.length?(n.length>2?'Several people are typing…':n.join(' and ')+(n.length>1?' are':' is')+' typing…'):''}
 setInterval(showTyp,1000);
 s.on('msg',({room,m})=>{if(typers[room])delete typers[room][m.user];if(room==cur){add(m);showTyp()}else{
-  unread[room]=1;
+  unread[room]=(unread[room]||0)+1;
   messageSound();
   if(S)render();
 }});
