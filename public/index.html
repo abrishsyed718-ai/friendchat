@@ -23,7 +23,17 @@ button{cursor:pointer;border:0;border-radius:4px;background:#5865f2;color:#fff;p
 .m{display:flex;gap:12px;margin:12px 0}.m b{color:#fff}.m small{color:#949ba4;margin-left:8px;font-size:12px}.m div.t{white-space:pre-wrap;word-break:break-word}.m img{max-width:300px;max-height:240px;border-radius:6px;display:block;margin-top:4px}
 #bar{display:flex;gap:6px;padding:0 16px 18px;position:relative}#bar input{margin:0;flex:1;background:#383a40}#bar button{background:#383a40}
 .pop{position:absolute;bottom:62px;right:16px;background:#2b2d31;border:1px solid #1e1f22;border-radius:8px;padding:8px;display:none;width:340px;max-height:320px;overflow:auto;z-index:5}
-#emo span{font-size:24px;cursor:pointer;padding:3px;display:inline-block}#gr img{width:48%;margin:1%;cursor:pointer;border-radius:4px}.pop small{color:#949ba4}
+#emo span{font-size:24px;cursor:pointer;padding:3px;display:inline-block}
+ #emo{width:min(360px,90vw);max-height:420px;padding:10px}
+#emoSearch{width:100%;margin:0 0 9px}
+#emoCats{display:flex;gap:5px;overflow-x:auto;padding:4px 0 9px}
+#emoCats button{flex:none;padding:7px 9px;background:#383a40}
+#emoCats button.active{background:#5865f2}
+#emoGrid{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+#emoGrid span{text-align:center;padding:5px 0;border-radius:5px}
+#emoGrid span:hover{background:#404249}
+#emoTitle{font-size:12px;color:#949ba4;margin:5px 2px}
+ #gr img{width:48%;margin:1%;cursor:pointer;border-radius:4px}.pop small{color:#949ba4}
 #mem{width:220px;background:#2b2d31;padding:8px;overflow:auto;display:none}
 #call{display:none;flex-direction:column;background:#1e1f22;max-height:55%}#grid{display:flex;flex-wrap:wrap;gap:8px;padding:8px;overflow:auto;justify-content:center}
 .tile{position:relative;width:220px;height:140px;background:#111214;border-radius:8px;overflow:hidden;cursor:pointer}.tile video{width:100%;height:100%;object-fit:contain}.tile span{position:absolute;left:6px;bottom:4px;background:#000a;padding:1px 6px;border-radius:4px;font-size:12px}
@@ -229,10 +239,155 @@ s.on('msg',({room,m})=>{if(typers[room])delete typers[room][m.user];
 }});
 function send(gif){const v=$('t').value;if(!cur||(!v.trim()&&!gif))return;s.emit('msg',{room:cur,text:gif?'':v,gif});if(!gif)$('t').value='';tog('')}
 $('t').onkeydown=e=>{if(e.key=='Enter')send()};
-const E='😀😁😂🤣😊😍😘😎🤔😢😭😡👍👎👏🙏💪🔥❤️💔🎉✨🥳😴🙄😅🤝👀💯✅❌🎮🎧🍕☕😇🤩😜🤗😱🥺😤🤯🫡💀👋🙌🎂🌹⭐🌙☀️🐱🐶'.match(/\p{Extended_Pictographic}(\uFE0F)?/gu);
+const E='😀😁😂🤣😊😍😘😎🤔😢😭😡👍👎👏🙏💪🔥❤️💔🎉✨🥳😴🙄😅🤝👀💯✅❌🎮🎧🍕☕😇🤩😜🤗😱🥺😤🤯🫡💀👋🙌🥀🙄🤑😝😜😲🥵🤬😡😠🤢🤮😈👹💀🤡💩🙉🦍🦡🐪🦕🐙🦞🦢🦅🦃🦋👁👀🦴🦷👄👅💦👩‍👧‍👧👩‍👩‍👦👨🏿‍🤝‍👨🏿👩‍🦰👨‍🦰👨‍🦱👷‍♀️👨‍🌾👩‍⚖️👩‍🎤👩‍🎨🧙‍♀️🦸‍♀️🧜‍♂️🎈🎆🎇✨🎑🧵🎭🎉✨⚽⚾🔉🔈🔊📢📣🔔🔑🪓🔨🍕🍟🍔🌭🍿🧂🥓🥚🥯🥨🥐🍞🧇🧇🍗🥩🍱🎂🌹⭐🌙☀️🐱🐶'.match(/\p{Extended_Pictographic}(\uFE0F)?/gu);
 $('emo').innerHTML=E.map(e=>`<span>${e}</span>`).join('');
-$('emo').onclick=e=>{if(e.target.tagName=='SPAN'){$('t').value+=e.target.textContent;$('t').focus()}};
-function tog(id){['emo','gifs'].forEach(x=>$(x).style.display=(x==id&&$(x).style.display!='block')?'block':'none')}
+const EMOJI_CATS = {
+  "😀": {
+    name:"Smileys",
+    emojis:"😀|grinning 😃|smile 😄|happy 😁|grin 😆|laugh 😅|sweat 😂|joy 🤣|rofl 🥲|tear 😊|blush 😇|angel 🙂|slight 🙃|upside 😉|wink 😍|heart eyes 🥰|love 😘|kiss 😋|yum 😛|tongue 😜|crazy 🤪|zany 😎|cool 🥳|party 😭|cry 😢|sad 😡|angry 🤯|mind blown 💀|skull 👻|ghost 🤖|robot 🥺|pleading 🫡|salute 🤔|thinking 😴|sleeping 🤩|star eyes 😱|scream 🤗|hug 🤬|swearing 😈|devil 👿|angry devil 🤡|clown 💩|poop 🤮|vomit 🥵|hot 🥶|cold 🫠|melting 😏|smirk 🙄|eye roll"
+  },
+  "❤️": {
+    name:"Hearts",
+    emojis:"❤️|red heart 🧡|orange heart 💛|yellow heart 💚|green heart 💙|blue heart 💜|purple heart 🖤|black heart 🤍|white heart 🤎|brown heart 🩷|pink heart 🩵|light blue 🩶|grey heart 💔|broken heart ❤️‍🔥|fire heart ❤️‍🩹|healing heart 💕|two hearts 💞|revolving hearts 💓|beating heart 💗|growing heart 💖|sparkling heart 💘|arrow heart 💝|ribbon heart 💟|heart decoration ❣️|heart exclamation ♥️|card heart 🥀|wilted rose 🌹|rose 💐|bouquet 💋|kiss"
+  },
+  "👋": {
+    name:"Hands",
+    emojis:"👋|wave 🤚|raised backhand 🖐️|hand ✋|raised hand 🖖|vulcan 🫱|right hand 🫲|left hand 🫳|palm down 🫴|palm up 👌|ok 🤌|pinched fingers 🤏|pinch ✌️|peace 🤞|crossed fingers 🫰|finger heart 🤟|love you 🤘|rock 🤙|call me 👈|left 👉|right 👆|up 👇|down ☝️|point up 🫵|you 👍|like 👎|dislike ✊|fist 👊|punch 👏|clap 🙌|celebrate 🫶|heart hands 🙏|pray 🤝|handshake 💪|strong 👐|open hands"
+  },
+  "🐶": {
+    name:"Animals",
+    emojis:"🐶|dog 🐱|cat 🐭|mouse 🐹|hamster 🐰|rabbit 🦊|fox 🐻|bear 🐼|panda 🐨|koala 🐯|tiger 🦁|lion 🐮|cow 🐷|pig 🐸|frog 🐵|monkey 🐔|chicken 🐧|penguin 🐦|bird 🦆|duck 🦅|eagle 🦉|owl 🦇|bat 🐺|wolf 🐴|horse 🦄|unicorn 🐝|bee 🦋|butterfly 🐌|snail 🐞|ladybug 🐢|turtle 🐍|snake 🦎|lizard 🐙|octopus 🦑|squid 🦀|crab 🦞|lobster 🐠|fish 🐬|dolphin 🐳|whale 🦈|shark 🐘|elephant 🦒|giraffe 🦓|zebra 🦍|gorilla 🐪|camel"
+  },
+  "🍕": {
+    name:"Food",
+    emojis:"🍏|apple 🍎|red apple 🍐|pear 🍊|orange 🍋|lemon 🍌|banana 🍉|watermelon 🍇|grapes 🍓|strawberry 🫐|blueberries 🍒|cherries 🍑|peach 🥭|mango 🍍|pineapple 🥥|coconut 🥝|kiwi 🍅|tomato 🥑|avocado 🥦|broccoli 🥕|carrot 🌽|corn 🥒|cucumber 🥬|lettuce 🥔|potato 🍆|eggplant 🧄|garlic 🧅|onion 🍞|bread 🥐|croissant 🥖|baguette 🥨|pretzel 🥯|bagel 🧀|cheese 🍳|egg 🍔|burger 🍟|fries 🍕|pizza 🌭|hot dog 🥪|sandwich 🌮|taco 🌯|burrito 🥗|salad 🍝|spaghetti 🍜|noodles 🍣|sushi 🍱|bento 🍛|curry 🍚|rice 🍙|rice ball 🍤|shrimp 🦪|oyster 🥡|takeout 🍲|soup 🍿|popcorn 🍩|donut 🍪|cookie 🎂|cake 🧁|cupcake 🍫|chocolate 🍬|candy 🍭|lollipop"
+  },
+  "🥤": {
+    name:"Drinks",
+    emojis:"☕|coffee 🍵|tea 🧃|juice 🥤|drink 🧋|bubble tea 🥛|milk 🍼|baby bottle 🍶|sake 🍺|beer 🍻|cheers 🥂|champagne 🍷|wine 🍸|cocktail 🍹|tropical drink 🧉|mate 🧊|ice"
+  },
+  "🌸": {
+    name:"Nature",
+    emojis:"🌸|cherry blossom 🌺|hibiscus 🌻|sunflower 🌼|flower 🌷|tulip 🪻|hyacinth 🌹|rose 🥀|wilted rose 🌱|seedling 🌲|evergreen 🌳|tree 🌴|palm tree 🌵|cactus 🍀|clover 🍁|maple leaf 🍂|fallen leaf 🍃|leaves 🌿|herb 🍄|mushroom 🌈|rainbow ☀️|sun 🌙|moon ⭐|star 🌟|glowing star ✨|sparkles ⚡|lightning 🔥|fire ❄️|snowflake 🌊|wave ☁️|cloud ⛈️|storm 🌧️|rain ☂️|umbrella 🌍|earth 🌎|globe"
+  },
+  "🎮": {
+    name:"Gaming & Tech",
+    emojis:"🎮|game controller 🕹️|joystick 🎯|target 🎲|dice 🧩|puzzle 🏆|trophy 🥇|gold medal 🥈|silver medal 🥉|bronze medal ⚽|football 🏀|basketball 🎾|tennis 🎱|billiards 🎳|bowling 🎧|headphones 🎤|microphone 🎵|music 🎶|notes 📱|phone 💻|laptop 🖥️|computer ⌨️|keyboard 🖱️|mouse 📷|camera 📸|flash camera 🎥|video 📺|television 🔋|battery 💡|bulb 🔦|flashlight"
+  },
+  "🚗": {
+    name:"Travel",
+    emojis:"🚗|car 🚕|taxi 🚙|suv 🚌|bus 🚎|trolleybus 🏎️|racing car 🚓|police car 🚑|ambulance 🚒|fire truck 🚲|bicycle 🏍️|motorcycle ✈️|airplane 🚀|rocket 🚁|helicopter 🚂|train 🚢|ship ⛵|sailboat 🚤|speedboat 🛵|scooter 🛸|ufo 🏠|house 🏰|castle 🏖️|beach 🏕️|camping"
+  },
+  "🎉": {
+    name:"Objects",
+    emojis:"🎁|gift 🎈|balloon 🎉|party 🎊|confetti 🎀|ribbon 🧸|teddy bear 🪄|magic wand 👑|crown 💎|gem 💍|ring 💰|money bag 💵|cash 💸|flying money 🪙|coin 🔑|key 🔒|lock 🔓|unlock 📚|books 📖|book ✏️|pencil 📝|memo 📌|pin 📎|paperclip 🔍|search 🔨|hammer 🛠️|tools ⚙️|gear 🧯|extinguisher 🧹|broom ⏰|clock ⌛|hourglass 📦|package"
+  },
+  "💯": {
+    name:"Symbols",
+    emojis:"💯|hundred 💢|anger 💥|collision 💫|dizzy 💦|sweat 💨|dash 💤|sleep ❗|exclamation ❓|question ⁉️|interrobang ⚠️|warning 🚫|prohibited ✅|check ❌|cross ⭕|circle ♻️|recycle 🔴|red circle 🟠|orange circle 🟡|yellow circle 🟢|green circle 🔵|blue circle 🟣|purple circle ⚫|black circle ⚪|white circle 🟤|brown circle"
+  }
+};
+
+let emojiCategory = "😀";
+
+function renderEmojiPicker(){
+  const box = $('emo');
+  box.innerHTML = `
+    <input id="emoSearch" placeholder="🔍 Search emojis..." autocomplete="off">
+    <div id="emoCats"></div>
+    <div id="emoTitle"></div>
+    <div id="emoGrid"></div>
+  `;
+
+  const cats = $('emoCats');
+  Object.keys(EMOJI_CATS).forEach(key=>{
+    const b=document.createElement('button');
+    b.textContent=key;
+    b.title=EMOJI_CATS[key].name;
+    b.onclick=()=>{
+      emojiCategory=key;
+      $('emoSearch').value='';
+      renderEmojiContent();
+    };
+    cats.append(b);
+  });
+
+  $('emoSearch').oninput=renderEmojiContent;
+  renderEmojiContent();
+}
+
+function renderEmojiContent(){
+  const q=$('emoSearch').value.trim().toLowerCase();
+  const grid=$('emoGrid');
+  const title=$('emoTitle');
+  $('emoCats').style.display=q?'none':'flex';
+
+  let list=[];
+
+  if(q){
+    Object.entries(EMOJI_CATS).forEach(([cat,data])=>{
+      data.emojis.split(' ').forEach(item=>{
+        const [emoji,...words]=item.split('|');
+        const name=words.join('|');
+        if(emoji.includes(q)||name.toLowerCase().includes(q)){
+          list.push(emoji);
+        }
+      });
+    });
+    title.textContent='Search results';
+  }else{
+    list=EMOJI_CATS[emojiCategory].emojis
+      .split(' ').map(x=>x.split('|')[0]);
+    title.textContent=EMOJI_CATS[emojiCategory].name;
+  }
+
+  grid.innerHTML=list.length
+    ?list.map(e=>`<span data-emoji="${e}">${e}</span>`).join('')
+    :'<small>No emojis found</small>';
+
+  document.querySelectorAll('#emoCats button').forEach(b=>{
+    b.classList.toggle('active',b.title===EMOJI_CATS[emojiCategory].name);
+  });
+}
+
+$('emo').onclick=e=>{
+  const span=e.target.closest('[data-emoji]');
+  if(!span)return;
+
+  const input=$('t');
+  const emoji=span.dataset.emoji;
+  const start=input.selectionStart;
+  const end=input.selectionEnd;
+
+  input.value=input.value.slice(0,start)+emoji+input.value.slice(end);
+  input.focus();
+  input.setSelectionRange(start+emoji.length,start+emoji.length);
+};
+
+function tog(id){
+  const opening=$(id).style.display!=='block';
+  ['emo','gifs'].forEach(x=>$(x).style.display='none');
+
+  if(opening){
+    $(id).style.display='block';
+    if(id==='emo')renderEmojiPicker();
+  }
+}
+const GIPHY_KEY='3g8OL7mFUQuQIGS2YLFyzD7gwI23oLOE';
+
+async function getGifs(q){
+ const base='https://api.giphy.com/v1/gifs/';
+ const url=q
+ ?base+'search?api_key='+GIPHY_KEY+'&q='+encodeURIComponent(q)+'&limit=24&rating=g'
+ :base+'trending?api_key='+GIPHY_KEY+'&limit=24&rating=g';
+ const r=await fetch(url);
+ const j=await r.json();
+ if(!r.ok)throw Error('GIPHY error');
+ return (j.data||[]).map(g=>({
+  p:g.images.fixed_width_small.url,
+  u:g.images.original.url
+ }));
+}
 let to;function gs(q){clearTimeout(to);to=setTimeout(async()=>{try{
  const r=await(await fetch('/api/gifs?q='+encodeURIComponent(q))).json();
  if(r.error=='nokey')$('gr').textContent='GIF search is not set up yet. The owner needs to add a Tenor API key on the server.';
