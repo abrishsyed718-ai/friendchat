@@ -53,6 +53,7 @@ const s=io(),$=i=>document.getElementById(i);
  const lastMessages = {};
  // ===== FriendChat notification sounds =====
 let soundEnabled = localStorage.getItem('fcSound') !== 'off';
+ let ringtoneTimer = null;
 let audioCtx;
 
 function playTone(freq, duration=180, volume=0.12) {
