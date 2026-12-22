@@ -202,10 +202,33 @@ io.on('connection',s=>{
   const cmem=room=>(users(room)||[]).forEach(l=>io.to('u:'+l).emit('state',snap(l)));
   const leave=()=>{const r=s.call;if(!r)return;s.call=null;const set=calls[r];if(set){set.delete(s.id);set.forEach(id=>io.to(id).emit('call-left',s.id))}cmem(r)};
   s.on('call-join',room=>{
-    if(!s.u||!aud(room,s.u))return;leave();
+    if(!s.u||!aud(room,s.u))return;
+    leave();
+
     const set=calls[room]=calls[room]||new Set();
-    s.emit('call-peers',[...set].map(id=>io.sockets.sockets.get(id)).filter(Boolean).map(x=>({id:x.id,user:db.users[x.u].name})));
-    set.add(s.id);s.call=room;cmem(room);
+
+    s.emit('call-peers',[...set]
+      .map(id=>io.sockets.sockets.get(id))
+      .filter(Boolean)
+      .map(x=>({id:x.id,user:db.users[x.u].name})));
+
+    set.add(s.id);
+    s.call=room;
+
+    const activeUsers=new Set(
+      [...set].map(id=>io.sockets.sockets.get(id)?.u).filter(Boolean)
+    );
+
+    (aud(room,s.u)||[]).forEach(l=>{
+      if(!activeUsers.has(l)){
+        io.to('u:'+l).emit('call-incoming',{
+          room,
+          user:db.users[s.u].name
+        });
+      }
+    });
+
+    cmem(room);
   });
   s.on('call-leave',leave);
   s.on('signal',({to,data}={})=>{if(s.call&&calls[s.call]&&calls[s.call].has(to))io.to(to).emit('signal',{from:s.id,user:db.users[s.u].name,data})});
