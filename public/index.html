@@ -50,6 +50,48 @@ button{cursor:pointer;border:0;border-radius:4px;background:#5865f2;color:#fff;p
 <div id="modal" onclick="if(event.target==this)closeM()"><div id="mbox"></div></div><input type="file" id="fi" accept="image/*" hidden>
 <script src="/socket.io/socket.io.js"></script><script>
 const s=io(),$=i=>document.getElementById(i);
+ // ===== FriendChat notification sounds =====
+let soundEnabled = localStorage.getItem('fcSound') !== 'off';
+let audioCtx;
+
+function playTone(freq, duration=180, volume=0.12) {
+  if (!soundEnabled) return;
+
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.frequency.value = freq;
+    osc.type = 'sine';
+    gain.gain.value = volume;
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start();
+    gain.gain.setTargetAtTime(0, audioCtx.currentTime + duration/1000, 0.04);
+    osc.stop(audioCtx.currentTime + duration/1000 + 0.15);
+  } catch(e) {}
+}
+
+function messageSound() {
+  playTone(740, 140);
+  setTimeout(() => playTone(980, 180), 160);
+}
+
+function callSound() {
+  playTone(520, 350);
+  setTimeout(() => playTone(660, 350), 450);
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  localStorage.setItem('fcSound', soundEnabled ? 'on' : 'off');
+  renderCol();
+}
 const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const colr=n=>'hsl('+([...n].reduce((a,c)=>a+c.charCodeAt(0),0)*47%360)+' 55% 45%)';
 const av=(n,on,k)=>`<div class="av" style="background:${colr(n)}">${esc(n[0].toUpperCase())}${k&&HA[k]?`<img src="/img/${k}/a?t=${imgv}" onerror="this.remove()">`:''}${on===undefined?'':`<i class="${on?'on':''}"></i>`}</div>`;
