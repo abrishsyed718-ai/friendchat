@@ -199,7 +199,11 @@ s.on('typing',({room,name})=>{(typers[room]=typers[room]||{})[name]=Date.now();s
 function showTyp(){const o=typers[cur]||{},now=Date.now(),n=Object.keys(o).filter(k=>now-o[k]<4000);
  $('typ').textContent=n.length?(n.length>2?'Several people are typing…':n.join(' and ')+(n.length>1?' are':' is')+' typing…'):''}
 setInterval(showTyp,1000);
-s.on('msg',({room,m})=>{if(typers[room])delete typers[room][m.user];if(room==cur){add(m);showTyp()}else{unread[room]=1;if(S)render()}});
+s.on('msg',({room,m})=>{if(typers[room])delete typers[room][m.user];if(room==cur){add(m);showTyp()}else{
+  unread[room]=1;
+  messageSound();
+  if(S)render();
+}});
 function send(gif){const v=$('t').value;if(!cur||(!v.trim()&&!gif))return;s.emit('msg',{room:cur,text:gif?'':v,gif});if(!gif)$('t').value='';tog('')}
 $('t').onkeydown=e=>{if(e.key=='Enter')send()};
 const E='😀😁😂🤣😊😍😘😎🤔😢😭😡👍👎👏🙏💪🔥❤️💔🎉✨🥳😴🙄😅🤝👀💯✅❌🎮🎧🍕☕😇🤩😜🤗😱🥺😤🤯🫡💀👋🙌🎂🌹⭐🌙☀️🐱🐶'.match(/\p{Extended_Pictographic}(\uFE0F)?/gu);
