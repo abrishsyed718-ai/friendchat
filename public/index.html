@@ -82,10 +82,24 @@ function messageSound() {
   playTone(740, 140);
   setTimeout(() => playTone(980, 180), 160);
 }
-
 function callSound() {
-  playTone(520, 350);
-  setTimeout(() => playTone(660, 350), 450);
+  stopCallSound();
+  if(!soundEnabled)return;
+
+  callSoundOnce();
+  ringtoneTimer=setInterval(callSoundOnce,1200);
+}
+
+function callSoundOnce(){
+  playTone(520,350);
+  setTimeout(()=>playTone(660,350),450);
+}
+
+function stopCallSound(){
+  if(ringtoneTimer){
+    clearInterval(ringtoneTimer);
+    ringtoneTimer=null;
+  }
 }
 
 function toggleSound() {
@@ -242,6 +256,21 @@ function mk(id,user){
  pc.onicecandidate=e=>e.candidate&&s.emit('signal',{to:id,data:{c:e.candidate}});
  pc.onnegotiationneeded=async()=>{try{p.making=true;await pc.setLocalDescription();s.emit('signal',{to:id,data:{d:pc.localDescription}})}catch(e){console.error(e)}finally{p.making=false}};
  pc.ontrack=e=>{if(e.streams[0])tile(e.streams[0],id,user)};return p}
+ let incomingRoom=null;
+
+s.on('call-incoming',({room,user})=>{
+  if(inCall)return;
+  incomingRoom=room;
+  callSound();
+  if(confirm(user+' is calling you! Join the call?')){
+    stopCallSound();
+    incomingRoom=null;
+    joinCall(room);
+  }else{
+    stopCallSound();
+    incomingRoom=null;
+  }
+});
 s.on('call-peers',l=>l.forEach(p=>mk(p.id,p.user)));
 s.on('signal',async({from,user,data})=>{
  if(!inCall)return;if(data.rm){untile(data.rm);return}
@@ -252,6 +281,8 @@ s.on('signal',async({from,user,data})=>{
 function drop(id){const p=peers[id];if(p){p.pc.close();delete peers[id]}Object.keys(tiles).forEach(k=>{if(tiles[k].pid==id)untile(k)})}
 s.on('call-left',drop);
 async function joinCall(room){
+  stopCallSound();
+ incomingRoom=null;
  if(inCall)leaveCall();
  try{mic=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){alert('Allow the microphone to join. (Calls need https or localhost.)');return}
  inCall=true;$('call').style.display='flex';tile(mic,s.id,'You',true);s.emit('call-join',room);renderCol()}
@@ -268,7 +299,7 @@ async function toggleScr(){
  try{scr=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true})}catch(e){return}
  const x=scr;share(x);tile(x,s.id,'You (screen)',true);renderCol();
  x.getVideoTracks()[0].onended=()=>{if(scr===x){stopStream(x);scr=null;renderCol()}}}
-function leaveCall(){if(!inCall)return;localStreams().forEach(st=>st.getTracks().forEach(t=>t.stop()));mic=cam=scr=null;
+function leaveCall(){stopCallSound();incomingRoom=null;if(!inCall)return;localStreams().forEach(st=>st.getTracks().forEach(t=>t.stop()));mic=cam=scr=null;
  Object.keys(peers).forEach(drop);Object.keys(tiles).forEach(untile);inCall=false;$('call').style.display='none';s.emit('call-leave');renderCol()}
 
 // ===== profiles, banners, server options =====
