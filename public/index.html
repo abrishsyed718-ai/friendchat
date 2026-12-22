@@ -50,6 +50,7 @@ button{cursor:pointer;border:0;border-radius:4px;background:#5865f2;color:#fff;p
 <div id="modal" onclick="if(event.target==this)closeM()"><div id="mbox"></div></div><input type="file" id="fi" accept="image/*" hidden>
 <script src="/socket.io/socket.io.js"></script><script>
 const s=io(),$=i=>document.getElementById(i);
+ const lastMessages = {};
  // ===== FriendChat notification sounds =====
 let soundEnabled = localStorage.getItem('fcSound') !== 'off';
 let audioCtx;
@@ -132,7 +133,12 @@ function renderCol(){
  if(view.t!='ch'){
   $('chead').innerHTML=`<div class="item${view.t=='home'?' act':''}" onclick="goHome()">👥 Friends${S.inReq.length?`<b class="bd">${S.inReq.length}</b>`:''}</div>`;
   $('clist').innerHTML='<h5>DIRECT MESSAGES</h5>'+(S.friends.map(f=>{const r=dmRoom(f.key);
-   return`<div class="item${view.t=='dm'&&view.k==f.key?' act':''}${unread[r]?' unr':''}" onclick="openDM('${f.key}')">${av(f.name,f.on,f.key)}<span>${esc(f.name)}</span>${S.voice[r]?'📞':''}${unread[r]?`<b class="bd">${unread[r]}</b>`:''}</div>`}).join('')||'<p class="mut">Add friends to start chatting.</p>');
+   return`<div class="item${view.t=='dm'&&view.k==f.key?' act':''}${unread[r]?' unr':''}" onclick="openDM('${f.key}')">${av(f.name,f.on,f.key)}<span style="flex:1;min-width:0">
+  ${esc(f.name)}
+  <small style="display:block;color:#949ba4;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+    ${lastMessages[r]?esc(lastMessages[r].user+': '+lastMessages[r].text):'No messages yet'}
+  </small>
+</span>${S.voice[r]?'📞':''}${unread[r]?`<b class="bd">${unread[r]}</b>`:''}</div>`}).join('')||'<p class="mut">Add friends to start chatting.</p>');
  }else{
   const sv=curSrv();
   $('chead').innerHTML=`<div class="sh">${esc(sv.name)}</div><div class="item" onclick="copyInv('${sv.invite}')">🔗 Invite: ${sv.invite}</div><div class="item" onclick="srvMenu('${sv.id}')">⚙️ Server options</div>`;
@@ -142,7 +148,8 @@ function renderCol(){
   $('clist').innerHTML=grp('text','TEXT CHANNELS')+grp('voice','VOICE CHANNELS');
  }
  $('upanel').innerHTML=(inCall?`<div class="vc">🔊 Voice connected</div><div class="vb"><button class="${muted()?'':'on'}" onclick="toggleMic()">${muted()?'🔇':'🎤'}</button><button class="${cam?'on':''}" onclick="toggleCam()">📷</button><button class="${scr?'on':''}" onclick="toggleScr()">🖥</button><button class="x" onclick="leaveCall()">✖</button></div>`:'')
-  +`<div class="me" style="cursor:pointer" onclick="editProfile()">${av(S.me,true,S.key)}<b>${esc(S.me)}</b></div>`;
+    +`<div class="me" style="cursor:pointer" onclick="editProfile()">${av(S.me,true,S.key)}<b>${esc(S.me)}</b></div>`
+  +`<button onclick="logout()" style="width:100%;margin-top:8px;background:#da373c">Log Out</button>`;
 }
 function renderMain(){
  const home=view.t=='home';$('fr').style.display=home?'block':'none';$('chat').style.display=home?'none':'flex';
@@ -199,7 +206,8 @@ s.on('typing',({room,name})=>{(typers[room]=typers[room]||{})[name]=Date.now();s
 function showTyp(){const o=typers[cur]||{},now=Date.now(),n=Object.keys(o).filter(k=>now-o[k]<4000);
  $('typ').textContent=n.length?(n.length>2?'Several people are typing…':n.join(' and ')+(n.length>1?' are':' is')+' typing…'):''}
 setInterval(showTyp,1000);
-s.on('msg',({room,m})=>{if(typers[room])delete typers[room][m.user];if(room==cur){add(m);showTyp()}else{
+s.on('msg',({room,m})=>{if(typers[room])delete typers[room][m.user];
+                        lastMessages[room] = m;if(room==cur){add(m);showTyp()}else{
   unread[room]=(unread[room]||0)+1;
   messageSound();
   if(S)render();
@@ -293,9 +301,17 @@ function gifPick(cb){gpCb=cb;showM('<div style="padding:12px"><input id="gq" pla
 function gp(q){clearTimeout(gpT);gpT=setTimeout(async()=>{try{const r=await(await fetch('/api/gifs?q='+encodeURIComponent(q))).json();
  $('gg').innerHTML=r.error=='nokey'?'GIF search is not set up yet (needs a Tenor key).':r.error?'Search failed.':r.results.map(g=>`<img src="${esc(g.p)}" data-u="${esc(g.u)}" style="width:48%;margin:1%;cursor:pointer;border-radius:4px">`).join('');
  $('gg').onclick=e=>{if(e.target.tagName=='IMG'){const u=e.target.dataset.u;closeM();gpCb(u)}}}catch(e){}},250)}
-function srvMenu(id){const sv=S.servers.find(x=>x.id==id);
+
+function srvMenu(id){
+ const sv=S.servers.find(x=>x.id==id);
  showM(`<div style="padding:16px"><h3 style="color:#fff;margin-top:0">${esc(sv.name)}</h3>`+(sv.owner==S.key
   ?`<button style="background:#da373c" onclick="if(confirm('Delete this server for everyone? This cannot be undone.')){s.emit('sdel','${id}');closeM()}">Delete server</button>`
   :`<button style="background:#da373c" onclick="if(confirm('Leave this server?')){s.emit('sleave','${id}');closeM()}">Leave server</button>`)
-  +'<div class="mut" style="margin-top:12px">👑 The owner can make members moderators 🛡 by clicking their name in the member list. Moderators can delete messages, kick members and add or delete channels.</div></div>')}
+  +'<div class="mut" style="margin-top:12px">👑 The owner can make members moderators 🛡 by clicking their name in the member list. Moderators can delete messages, kick members and add or delete channels.</div></div>');
+}
+       function logout(){
+  localStorage.removeItem('tok');
+  s.disconnect();
+  location.reload();
+}
 </script></body></html>
