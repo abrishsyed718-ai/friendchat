@@ -5,15 +5,31 @@ const app=express(),srv=http.createServer(app),io=new Server(srv,{maxHttpBufferS
 app.use(express.static(__dirname+'/public'));
 const rid=()=>crypto.randomBytes(4).toString('hex');
 
-// ---- Tenor GIFs (key stays on the server) ----
+// ---- GIPHY GIFs (key stays on the server) ----
+
+// ---- GIPHY GIFs (key stays on the server) ----
 app.get('/api/gifs',async(req,res)=>{
-  const k=process.env.TENOR_KEY;if(!k||k.startsWith('PASTE'))return res.json({error:'nokey'});
-  try{const q=String(req.query.q||'').trim();
-    const u=`https://tenor.googleapis.com/v2/${q?'search':'featured'}?q=${encodeURIComponent(q)}&key=${k}&client_key=friendchat&limit=24&media_filter=tinygif,gif`;
-    const r=await(await fetch(u)).json();
-    res.json({results:(r.results||[]).map(g=>({p:g.media_formats.tinygif.url,u:g.media_formats.gif.url}))});
-  }catch(e){res.json({error:'failed'})}
+  const k=process.env.GIPHY_KEY;
+  if(!k)return res.json({error:'nokey'});
+  try{
+    const q=String(req.query.q||'').trim();
+    const endpoint=q?'search':'trending';
+    const u=`https://api.giphy.com/v1/gifs/${endpoint}?api_key=${encodeURIComponent(k)}&${q?'q='+encodeURIComponent(q)+'&':''}limit=24&rating=g`;
+    const r=await fetch(u);
+    if(!r.ok)return res.json({error:'giphy'});
+    const data=await r.json();
+    res.json({
+      results:(data.data||[]).map(g=>({
+        p:g.images.fixed_width_small.url,
+        u:g.images.fixed_width.url
+      }))
+    });
+  }catch(e){
+    console.error('GIPHY error:',e);
+    res.json({error:'failed'});
+  }
 });
+
 
 // ---- Profile pictures / banners: bytes live outside the main data (media table or media/ folder) ----
 let pool;const MD=DIR+'/media',mcache=new Map();
