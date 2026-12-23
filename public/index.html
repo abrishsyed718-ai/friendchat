@@ -55,7 +55,7 @@ button{cursor:pointer;border:0;border-radius:4px;background:#5865f2;color:#fff;p
 <div id="call"><div id="grid"></div></div>
 <div id="fr"></div>
 <div id="chat"><div id="msgs"></div><div id="typ"></div><div id="bar"><input id="t" placeholder="Message" autocomplete="off"><button onclick="tog('emo')">😀</button><button onclick="tog('gifs');gs('')">GIF</button><button onclick="send()">Send</button>
-<div class="pop" id="emo"></div><div class="pop" id="gifs"><input id="q" placeholder="Search Tenor GIFs" oninput="gs(this.value)"><div id="gr"></div><small>Powered by GIPHY</small></div></div></div></div>
+<div class="pop" id="emo"></div><div class="pop" id="gifs"><input id="q" placeholder="Search GIPHY GIFs" oninput="gs(this.value)"><div id="gr"></div><small>Powered by GIPHY</small></div></div></div></div>
 <div id="mem"></div></div>
 <div id="modal" onclick="if(event.target==this)closeM()"><div id="mbox"></div></div><input type="file" id="fi" accept="image/*" hidden>
 <script src="/socket.io/socket.io.js"></script><script>
@@ -390,7 +390,7 @@ async function getGifs(q){
 }
 let to;function gs(q){clearTimeout(to);to=setTimeout(async()=>{try{
  const r=await(await fetch('/api/gifs?q='+encodeURIComponent(q))).json();
- if(r.error=='nokey')$('gr').textContent='GIF search is not set up yet. The owner needs to add a Tenor API key on the server.';
+ if(r.error=='nokey')$('gr').textContent='GIF search is not set up yet. The owner needs to add a GIPHY API key on the server.';
  else if(r.error)$('gr').textContent='GIF search failed. Try again.';
  else $('gr').innerHTML=r.results.map(g=>`<img src="${esc(g.p)}" data-u="${esc(g.u)}">`).join('')||'No GIFs found.';
  }catch(e){$('gr').textContent='GIF search failed.'}},250)}
@@ -484,9 +484,9 @@ let upKind='a';function upl(w){upKind=w;$('fi').value='';$('fi').click()}
 $('fi').onchange=()=>{const f=$('fi').files[0];if(!f)return;if(f.size>10e6)return alert('Too big (max 10 MB). Use GIF search or a link instead.');
  const r=new FileReader();r.onload=()=>setImg(upKind,{data:r.result});r.readAsDataURL(f)};
 let gpCb,gpT;
-function gifPick(cb){gpCb=cb;showM('<div style="padding:12px"><input id="gq" placeholder="Search Tenor GIFs" oninput="gp(this.value)"><div id="gg"></div><small class="mut">Powered by Tenor</small></div>');gp('')}
+function gifPick(cb){gpCb=cb;showM('<div style="padding:12px"><input id="gq" placeholder="Search GIPHY GIFs" oninput="gp(this.value)"><div id="gg"></div><small class="mut">Powered by GIPHY</small></div>');gp('')}
 function gp(q){clearTimeout(gpT);gpT=setTimeout(async()=>{try{const r=await(await fetch('/api/gifs?q='+encodeURIComponent(q))).json();
- $('gg').innerHTML=r.error=='nokey'?'GIF search is not set up yet (needs a Tenor key).':r.error?'Search failed.':r.results.map(g=>`<img src="${esc(g.p)}" data-u="${esc(g.u)}" style="width:48%;margin:1%;cursor:pointer;border-radius:4px">`).join('');
+ $('gg').innerHTML=r.error=='nokey'?'GIF search is not set up yet (needs a GIPHY key).':r.error?'Search failed.':r.results.map(g=>`<img src="${esc(g.p)}" data-u="${esc(g.u)}" style="width:48%;margin:1%;cursor:pointer;border-radius:4px">`).join('');
  $('gg').onclick=e=>{if(e.target.tagName=='IMG'){const u=e.target.dataset.u;closeM();gpCb(u)}}}catch(e){}},250)}
 
 function srvMenu(id){
