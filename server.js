@@ -50,8 +50,33 @@ app.get('/img/:k/:w',async(req,res)=>{
 
 // ---- Storage: one JSON document (Postgres if DATABASE_URL, else data.json) ----
 
-let db={users:{},servers:{},msgs:{}},saveFn=async()=>{};
+let db={users:{},servers:{},msgs:{},files:{}},saveFn=async()=>{};
+// ---- Chat attachment downloads ----
+app.get('/attachment/:id',async(req,res)=>{
+  try{
+    const f=db.files[req.params.id];
+    if(!f)return res.sendStatus(404);
 
+    const buf=await getMedia(f.m);
+    if(!buf)return res.sendStatus(404);
+
+    const safe=f.name.replace(/["\\\r\n]/g,'_');
+    const inline=/^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm|quicktime))$/.test(f.type);
+
+    res.set({
+      'Content-Type':f.type,
+      'Content-Length':buf.length,
+      'Content-Disposition':(inline?'inline':'attachment')+'; filename="'+safe+'"',
+      'X-Content-Type-Options':'nosniff',
+      'Cache-Control':'private, max-age=3600'
+    });
+
+    res.send(buf);
+  }catch(e){
+    console.error('Attachment error:',e);
+    res.sendStatus(500);
+  }
+});
 async function load(){
   if(process.env.DB_HOST){
     pool=new (require('pg').Pool)({
@@ -82,6 +107,7 @@ async function load(){
   db.users=db.users||{};
   db.servers=db.servers||{};
   db.msgs=db.msgs||{};
+  db.files=db.files||{};
   Object.values(db.users).forEach(u=>{
     u.friends=u.friends||[];
     u.inReq=u.inReq||[];
@@ -159,16 +185,100 @@ io.on('connection',s=>{
     name=String(name||'').trim().toLowerCase().replace(/[^\w-]+/g,'-').slice(0,24);if(!name)return;
     sv.channels.push({id:rid(),name,type:type=='voice'?'voice':'text'});save();sv.members.forEach(push);
   });
+// ---- Chat file uploads ----
+s.on('upload-file',async({name,type,data}={},cb)=>{
+  try{
+    if(!s.u)return cb({err:'Please log in again.'});
+
+    name=String(name||'file').replace(/[\/\\\r\n"]/g,'_').slice(0,120);
+    type=String(type||'application/octet-stream').toLowerCase();
+
+    if(!/^data:[^;,]+;base64,/.test(String(data||'')))
+      return cb({err:'Invalid file.'});
+
+    if(/^(text\/html|image\/svg\+xml|application\/javascript)/.test(type))
+      return cb({err:'This file type is not allowed.'});
+
+    const match=/^data:[^;,]+;base64,([A-Za-z0-9+/=]*)$/.exec(data);
+    if(!match)return cb({err:'Invalid upload data.'});
+
+    const buf=Buffer.from(match[1],'base64');
+
+    if(!buf.length||buf.length>8*1024*1024)
+      return cb({err:'Maximum file size is 8 MB.'});
+
+    const id=rid()+rid()+rid();
+    await putMedia(id,buf);
+
+    db.files[id]={
+      m:id,
+      owner:s.u,
+      name,
+      type,
+      size:buf.length
+    };
+
+    save();
+
+    cb({
+      id,
+      name,
+      type,
+      size:buf.length,
+      url:'/attachment/'+id
+    });
+  }catch(e){
+    console.error('File upload error:',e);
+    cb({err:'Upload failed. Please try again.'});
+  }
+});
   // messages
   s.on('hist',(room,cb)=>cb(s.u&&aud(room,s.u)?(db.msgs[room]||[]):[]));
-  s.on('msg',({room,text,gif}={})=>{
-    if(!s.u)return;const a=aud(room,s.u);if(!a)return;
-    text=String(text||'').slice(0,2000);gif=/^https:\/\//.test(gif||'')?String(gif).slice(0,500):null;
-    if(!text.trim()&&!gif)return;
-    const m={id:rid(),k:s.u,user:db.users[s.u].name,text,gif,t:Date.now()};
-    const L=db.msgs[room]=db.msgs[room]||[];L.push(m);if(L.length>300)L.shift();save();
-    a.forEach(l=>io.to('u:'+l).emit('msg',{room,m}));
-  });
+  s.on('msg',({room,text,gif,attachments}={})=>{
+  if(!s.u)return;
+  const a=aud(room,s.u);
+  if(!a)return;
+
+  text=String(text||'').slice(0,2000);
+  gif=/^https:\/\//.test(gif||'')?String(gif).slice(0,500):null;
+
+  attachments=Array.isArray(attachments)
+    ?attachments.slice(0,10).filter(x=>{
+      const f=x&&db.files[String(x.id)];
+      return f&&f.owner==s.u;
+    }).map(x=>{
+      const f=db.files[x.id];
+      return {
+        id:x.id,
+        name:f.name,
+        type:f.type,
+        size:f.size,
+        url:'/attachment/'+x.id
+      };
+    })
+    :[];
+
+  if(!text.trim()&&!gif&&!attachments.length)return;
+
+  const m={
+    id:rid(),
+    k:s.u,
+    user:db.users[s.u].name,
+    text,
+    gif,
+    attachments,
+    t:Date.now()
+  };
+
+  const L=db.msgs[room]=db.msgs[room]||[];
+  L.push(m);
+  if(L.length>300)L.shift();
+
+  save();
+
+  a.forEach(l=>io.to('u:'+l).emit('msg',{room,m}));
+});
+   
   // profile pictures and banners (GIFs allowed): https link or small upload
   s.on('setimg',async({kind,url,data}={},cb)=>{
     try{
