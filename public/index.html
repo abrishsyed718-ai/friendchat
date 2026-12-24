@@ -63,7 +63,8 @@ button{cursor:pointer;border:0;border-radius:4px;background:#5865f2;color:#fff;p
 <div id="mem"></div></div>
 <div id="modal" onclick="if(event.target==this)closeM()"><div id="mbox"></div></div><input type="file" id="fi" accept="image/*" hidden>
 <input type="file" id="chatFiles" multiple accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.rar" hidden>
- <script>
+ <script src="/socket.io/socket.io.js"></script>
+<script>
 const s=io(),$=i=>document.getElementById(i);
  const lastMessages = {};
  // ===== FriendChat notification sounds =====
@@ -133,7 +134,26 @@ let HA={},imgv=1;
 function canMod(){const sv=view.t=='ch'&&curSrv();return !!sv&&(sv.owner==S.key||(sv.mods||[]).includes(S.key))}
 
 // ----- login -----
-function auth(k){s.emit(k,{u:$('u').value,p:$('p').value},r=>{if(r.err)$('err').textContent=r.err;else localStorage.tok=r.token})}
+function auth(k){
+  $('err').textContent='Connecting...';
+  s.emit(k,{u:$('u').value,p:$('p').value},r=>{
+    if(!r){
+      $('err').textContent='No response from server.';
+      return;
+    }
+    if(r.err){
+      $('err').textContent=r.err;
+      return;
+    }
+    localStorage.tok=r.token;
+    s.emit('resume',r.token,res=>{
+      if(res&&res.err){
+        $('err').textContent=res.err;
+        localStorage.removeItem('tok');
+      }
+    });
+  });
+}
 $('p').onkeydown=e=>{if(e.key=='Enter')auth('login')};
 s.on('connect',()=>{if(localStorage.tok)s.emit('resume',localStorage.tok,r=>{if(r.err)delete localStorage.tok;else if(cur)openRoom(cur)})});
 s.on('state',st=>{S=st;HA={};HA[S.key]=S.a;S.friends.concat(S.inReq,S.outReq,...S.servers.map(v=>v.members)).forEach(u=>HA[u.key]=u.a);if(!authed){authed=true;$('login').style.display='none';$('app').style.display='flex'}
