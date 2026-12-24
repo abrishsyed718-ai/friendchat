@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html>
 <head>
@@ -71,9 +72,36 @@ h5 span{cursor:pointer;font-size:16px}
 #bar{display:flex;gap:6px;padding:0 16px 18px;position:relative}
 #bar input{margin:0;flex:1;background:#383a40;min-width:0}
 #bar button{background:#383a40}
-#attachPreview{display:flex;gap:8px;flex-wrap:wrap;padding:6px 16px}
-.attach-chip{background:#383a40;border-radius:6px;padding:6px 8px;font-size:12px;max-width:100%;overflow-wrap:anywhere}
-.attach-chip button{padding:2px 5px;margin-left:5px}
+#attachPreview{
+ display:flex;
+ gap:10px;
+ flex-wrap:wrap;
+ padding:8px 16px;
+ max-height:190px;
+ overflow:auto;
+}
+.attach-chip{
+ background:#383a40;
+ border-radius:8px;
+ padding:7px;
+ font-size:12px;
+ max-width:160px;
+ overflow-wrap:anywhere;
+ position:relative;
+}
+.attach-chip img{
+ display:block;
+ width:130px;
+ height:95px;
+ object-fit:contain;
+ background:#1e1f22;
+ border-radius:6px;
+ margin-bottom:6px;
+}
+.attach-chip button{
+ padding:3px 7px;
+ margin-top:5px;
+}
 .m video{max-width:360px;max-height:260px;border-radius:6px;display:block;margin-top:6px}
 .file-attachment{display:inline-block;margin-top:6px;color:#c9cdfb;background:#383a40;padding:8px 10px;border-radius:6px;text-decoration:none;overflow-wrap:anywhere}
 .pop{position:absolute;bottom:62px;right:16px;background:#2b2d31;border:1px solid #1e1f22;border-radius:8px;padding:8px;display:none;width:340px;max-height:320px;overflow:auto;z-index:5}
@@ -105,7 +133,6 @@ h5 span{cursor:pointer;font-size:16px}
 #mbox{background:#2b2d31;border-radius:8px;width:420px;max-width:94vw;max-height:90vh;overflow:auto}
 .ban{height:120px;background:#5865f2 center/cover no-repeat;border-radius:8px 8px 0 0}
 .big .av{width:84px;height:84px;font-size:36px;border:6px solid #2b2d31;margin:-42px 0 0 16px}
-.big .av i{display:none}
 .profile-panel{text-align:center;padding:10px 6px 14px;border-bottom:1px solid #3f4147}
 .profile-panel .av{width:82px;height:82px;font-size:30px;margin:5px auto 10px}
 .profile-panel .profile-banner{height:120px;margin:-8px -8px 0;border-radius:0;background:#5865f2 center/cover no-repeat}
@@ -211,7 +238,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const colr=n=>'hsl('+([...String(n||'?')].reduce((a,c)=>a+c.charCodeAt(0),0)*47%360)+' 55% 45%)';
 let S=null,view={t:'home',tab:'online'},cur=null,unread={},lastCh={},authed=false;
 const dmRoom=k=>'d:'+[S.key,k].sort().join('|');
-const curSrv=()=>S.servers.find(x=>x.id==view.sid);
+const curSrv=()=>S.servers.find(x=>x.id===view.sid);
 let HA={},imgv=1,profileCache={};
 
 const av=(n,on,k)=>`<div class="av" style="background:${colr(n)}">${esc(String(n||'?')[0].toUpperCase())}${k&&HA[k]?`<img src="/img/${encodeURIComponent(k)}/a?t=${imgv}" onerror="this.remove()">`:''}${on===undefined?'':`<i class="${on?'on':''}"></i>`}</div>`;
@@ -405,6 +432,8 @@ function loadProfileDetails(k){
 
 // Attachments
 let pendingChatFiles=[],sendingFiles=false;
+let previewUrls=[];
+
 function pickChatFiles(){$('chatFiles').click()}
 function isBlockedFile(file){
  const name=String(file.name||'').toLowerCase();
@@ -422,16 +451,50 @@ function addPendingFiles(files){
  }
  renderAttachPreview();
 }
+
+// UPDATED: Image thumbnails in the attachment preview
 function renderAttachPreview(){
- const box=$('attachPreview');box.innerHTML='';
+ const box=$('attachPreview');
+
+ // Release old preview URLs before rebuilding the preview
+ previewUrls.forEach(url=>URL.revokeObjectURL(url));
+ previewUrls=[];
+
+ box.innerHTML='';
+
  pendingChatFiles.forEach((f,index)=>{
-  const item=document.createElement('span');item.className='attach-chip';
-  item.textContent='📎 '+f.name+' ';
-  const remove=document.createElement('button');remove.textContent='✖';
-  remove.onclick=()=>{pendingChatFiles.splice(index,1);renderAttachPreview()};
-  item.append(remove);box.append(item);
+  const item=document.createElement('div');
+  item.className='attach-chip';
+
+  // Show an actual thumbnail for image files
+  if(f.type&&f.type.startsWith('image/')){
+   const img=document.createElement('img');
+   const url=URL.createObjectURL(f);
+
+   previewUrls.push(url);
+   img.src=url;
+   img.alt=f.name;
+   item.append(img);
+  }
+
+  const name=document.createElement('div');
+  name.textContent='📎 '+f.name;
+  item.append(name);
+
+  const remove=document.createElement('button');
+  remove.textContent='✖ Remove';
+  remove.className='alt';
+
+  remove.onclick=()=>{
+   pendingChatFiles.splice(index,1);
+   renderAttachPreview();
+  };
+
+  item.append(remove);
+  box.append(item);
  });
 }
+
 $('chatFiles').onchange=()=>{
  addPendingFiles([...$('chatFiles').files]);
  $('chatFiles').value='';
@@ -484,9 +547,9 @@ function add(m){
  if(m.gif){const i=document.createElement('img');i.src=m.gif;body.append(i)}
  (m.attachments||[]).forEach(f=>{
   const url=f.url||('/attachment/'+encodeURIComponent(f.id));
-  if(/^image\/(png|jpeg|gif|webp)$/.test(f.type)){
+  if(/^image\/(png|jpeg|gif|webp)$/i.test(f.type||'')){
    const i=document.createElement('img');i.src=url;i.alt=f.name||'Image';i.loading='lazy';body.append(i);
-  }else if(/^video\/(mp4|webm|quicktime)$/.test(f.type)){
+  }else if(/^video\/(mp4|webm|quicktime)$/i.test(f.type||'')){
    const v=document.createElement('video');v.src=url;v.controls=true;v.preload='metadata';v.playsInline=true;body.append(v);
   }else{
    const a=document.createElement('a');a.href=url;a.download=f.name||'download';
@@ -556,7 +619,9 @@ async function send(gif){
   const uploaded=[];
   for(const f of pendingChatFiles)uploaded.push(await uploadChatFile(f));
   s.emit('msg',{room,text:v,gif:null,attachments:uploaded});
-  $('t').value='';pendingChatFiles=[];renderAttachPreview();
+  $('t').value='';
+  pendingChatFiles=[];
+  renderAttachPreview();
  }catch(e){alert('Upload failed: '+e.message)}
  finally{sendingFiles=false;['emo','gifs'].forEach(x=>$(x).style.display='none')}
 }
