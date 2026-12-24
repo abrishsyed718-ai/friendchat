@@ -21,7 +21,11 @@ button{cursor:pointer;border:0;border-radius:4px;background:#5865f2;color:#fff;p
 #fr{flex:1;padding:16px;overflow:auto;display:none}.row{display:flex;align-items:center;gap:10px;padding:10px;border-top:1px solid #3f4147}.row .nm{flex:1;color:#fff}.row small{display:block;color:#949ba4}.row button{background:#383a40;padding:6px 10px;margin-left:4px}
 #chat{flex:1;display:none;flex-direction:column;min-height:0}#msgs{flex:1;overflow:auto;padding:12px 16px}
 .m{display:flex;gap:12px;margin:12px 0}.m b{color:#fff}.m small{color:#949ba4;margin-left:8px;font-size:12px}.m div.t{white-space:pre-wrap;word-break:break-word}.m img{max-width:300px;max-height:240px;border-radius:6px;display:block;margin-top:4px}
-#bar{display:flex;gap:6px;padding:0 16px 18px;position:relative}#bar input{margin:0;flex:1;background:#383a40}#bar button{background:#383a40}
+#bar{display:flex;gap:6px;padding:0 16px 18px;position:relative}#bar input{margin:0;flex:1;background:#383a40}#bar button{background:#383a40}#attachPreview{display:flex;gap:8px;flex-wrap:wrap;padding:6px 16px}
+.attach-chip{background:#383a40;border-radius:6px;padding:6px 8px;font-size:12px}
+.attach-chip button{padding:2px 5px;margin-left:5px}
+.m video{max-width:360px;max-height:260px;border-radius:6px;display:block;margin-top:6px}
+.file-attachment{display:inline-block;margin-top:6px;color:#c9cdfb;background:#383a40;padding:8px 10px;border-radius:6px;text-decoration:none}
 .pop{position:absolute;bottom:62px;right:16px;background:#2b2d31;border:1px solid #1e1f22;border-radius:8px;padding:8px;display:none;width:340px;max-height:320px;overflow:auto;z-index:5}
 #emo span{font-size:24px;cursor:pointer;padding:3px;display:inline-block}
  #emo{width:min(360px,90vw);max-height:420px;padding:10px}
@@ -59,6 +63,7 @@ button{cursor:pointer;border:0;border-radius:4px;background:#5865f2;color:#fff;p
 <div id="mem"></div></div>
 <div id="modal" onclick="if(event.target==this)closeM()"><div id="mbox"></div></div><input type="file" id="fi" accept="image/*" hidden>
 <input type="file" id="chatFiles" multiple accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.rar" hidden>
+ <script>
 const s=io(),$=i=>document.getElementById(i);
  const lastMessages = {};
  // ===== FriendChat notification sounds =====
@@ -302,6 +307,32 @@ function add(m){const d=document.createElement('div');d.className='m';d.dataset.
  body.append(h,t);const x=document.createElement('div');x.className='t';x.textContent=m.text||'';body.append(x);
  if(m.edited){const e=document.createElement('small');e.textContent=' (edited)';x.append(e)}
  if(m.gif){const i=document.createElement('img');i.src=m.gif;body.append(i)}
+
+(m.attachments||[]).forEach(f=>{
+ const url=f.url||('/attachment/'+encodeURIComponent(f.id));
+
+ if(/^image\/(png|jpeg|gif|webp)$/.test(f.type)){
+  const i=document.createElement('img');
+  i.src=url;
+  i.alt=f.name||'Image';
+  i.loading='lazy';
+  body.append(i);
+ }else if(/^video\/(mp4|webm|quicktime)$/.test(f.type)){
+  const v=document.createElement('video');
+  v.src=url;
+  v.controls=true;
+  v.preload='metadata';
+  v.playsInline=true;
+  body.append(v);
+ }else{
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=f.name||'download';
+  a.textContent='📎 '+(f.name||'Download file');
+  a.className='file-attachment';
+  body.append(a);
+ }
+});
  d.innerHTML=av(m.user,undefined,m.k);d.append(body);
  if(m.k){d.firstChild.style.cursor=h.style.cursor='pointer';d.firstChild.onclick=h.onclick=()=>profile(m.k)}
  const mine=m.k==S.key;
@@ -325,7 +356,44 @@ s.on('msg',({room,m})=>{if(typers[room])delete typers[room][m.user];
   messageSound();
   if(S)render();
 }});
-function send(gif){const v=$('t').value;if(!cur||(!v.trim()&&!gif))return;s.emit('msg',{room:cur,text:gif?'':v,gif});if(!gif)$('t').value='';tog('')}
+async function send(gif){
+ const v=$('t').value;
+ if(!cur||(!v.trim()&&!gif&&!pendingChatFiles.length)||sendingFiles)return;
+
+ const room=cur;
+
+ if(gif){
+  s.emit('msg',{room,text:'',gif});
+  ['emo','gifs'].forEach(x=>$(x).style.display='none');
+  return;
+ }
+
+ sendingFiles=true;
+
+ try{
+  const uploaded=[];
+  for(const f of pendingChatFiles){
+   uploaded.push(await uploadChatFile(f));
+  }
+
+  s.emit('msg',{
+   room,
+   text:v,
+   gif:null,
+   attachments:uploaded
+  });
+
+  $('t').value='';
+  pendingChatFiles=[];
+  renderAttachPreview();
+
+ }catch(e){
+  alert('Upload failed: '+e.message);
+ }finally{
+  sendingFiles=false;
+  ['emo','gifs'].forEach(x=>$(x).style.display='none');
+ }
+}
 $('t').onkeydown=e=>{if(e.key=='Enter')send()};
 const E='😀😁😂🤣😊😍😘😎🤔😢😭😡👍👎👏🙏💪🔥❤️💔🎉✨🥳😴🙄😅🤝👀💯✅❌🎮🎧🍕☕😇🤩😜🤗😱🥺😤🤯🫡💀👋🙌🥀🙄🤑😝😜😲🥵🤬😡😠🤢🤮😈👹💀🤡💩🙉🦍🦡🐪🦕🐙🦞🦢🦅🦃🦋👁👀🦴🦷👄👅💦👩‍👧‍👧👩‍👩‍👦👨🏿‍🤝‍👨🏿👩‍🦰👨‍🦰👨‍🦱👷‍♀️👨‍🌾👩‍⚖️👩‍🎤👩‍🎨🧙‍♀️🦸‍♀️🧜‍♂️🎈🎆🎇✨🎑🧵🎭🎉✨⚽⚾🔉🔈🔊📢📣🔔🔑🪓🔨🍕🍟🍔🌭🍿🧂🥓🥚🥯🥨🥐🍞🧇🧇🍗🥩🍱🎂🌹⭐🌙☀️🐱🐶'.match(/\p{Extended_Pictographic}(\uFE0F)?/gu);
 $('emo').innerHTML=E.map(e=>`<span>${e}</span>`).join('');
