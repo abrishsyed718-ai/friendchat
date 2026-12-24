@@ -213,26 +213,72 @@ h5 span{cursor:pointer;font-size:16px}
 const s=io(),$=i=>document.getElementById(i);
 const lastMessages={};
 let soundEnabled=localStorage.getItem('fcSound')!=='off';
-let ringtoneTimer=null,audioCtx;
+let ringtoneTimer=null,audioCtx=null;
+
+/* BACKGROUND NOTIFICATION AUDIO */
+function unlockAudio(){
+ try{
+  audioCtx ||=new(window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended')audioCtx.resume();
+ }catch(e){}
+}
+
+document.addEventListener('pointerdown',unlockAudio);
+document.addEventListener('keydown',unlockAudio);
+document.addEventListener('touchstart',unlockAudio,{passive:true});
 
 function playTone(freq,duration=180,volume=.12){
  if(!soundEnabled)return;
  try{
   audioCtx ||=new(window.AudioContext||window.webkitAudioContext)();
   if(audioCtx.state==='suspended')audioCtx.resume();
-  const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
-  osc.frequency.value=freq;osc.type='sine';gain.gain.value=volume;
-  osc.connect(gain);gain.connect(audioCtx.destination);
+
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+
+  osc.frequency.value=freq;
+  osc.type='sine';
+  gain.gain.value=volume;
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
   osc.start();
   gain.gain.setTargetAtTime(0,audioCtx.currentTime+duration/1000,.04);
   osc.stop(audioCtx.currentTime+duration/1000+.15);
  }catch(e){}
 }
-function messageSound(){playTone(740,140);setTimeout(()=>playTone(980,180),160)}
-function callSound(){stopCallSound();if(!soundEnabled)return;callSoundOnce();ringtoneTimer=setInterval(callSoundOnce,1200)}
-function callSoundOnce(){playTone(520,350);setTimeout(()=>playTone(660,350),450)}
-function stopCallSound(){if(ringtoneTimer){clearInterval(ringtoneTimer);ringtoneTimer=null}}
-function toggleSound(){soundEnabled=!soundEnabled;localStorage.setItem('fcSound',soundEnabled?'on':'off');renderCol()}
+
+function messageSound(){
+ if(!soundEnabled)return;
+ playTone(740,140);
+ setTimeout(()=>playTone(980,180),160);
+}
+
+function callSound(){
+ stopCallSound();
+ if(!soundEnabled)return;
+ callSoundOnce();
+ ringtoneTimer=setInterval(callSoundOnce,1200);
+}
+
+function callSoundOnce(){
+ playTone(520,350);
+ setTimeout(()=>playTone(660,350),450);
+}
+
+function stopCallSound(){
+ if(ringtoneTimer){
+  clearInterval(ringtoneTimer);
+  ringtoneTimer=null;
+ }
+}
+
+function toggleSound(){
+ soundEnabled=!soundEnabled;
+ localStorage.setItem('fcSound',soundEnabled?'on':'off');
+ renderCol();
+}
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const colr=n=>'hsl('+([...String(n||'?')].reduce((a,c)=>a+c.charCodeAt(0),0)*47%360)+' 55% 45%)';
@@ -246,6 +292,7 @@ function canMod(){const sv=view.t==='ch'&&curSrv();return !!sv&&(sv.owner===S.ke
 
 // Authentication
 function auth(k){
+ unlockAudio();
  $('err').textContent='Connecting...';
  s.emit(k,{u:$('u').value,p:$('p').value},r=>{
   if(!r){$('err').textContent='No response from server.';return}
@@ -452,25 +499,20 @@ function addPendingFiles(files){
  renderAttachPreview();
 }
 
-// UPDATED: Image thumbnails in the attachment preview
+// Image thumbnails in the attachment preview
 function renderAttachPreview(){
  const box=$('attachPreview');
-
- // Release old preview URLs before rebuilding the preview
  previewUrls.forEach(url=>URL.revokeObjectURL(url));
  previewUrls=[];
-
  box.innerHTML='';
 
  pendingChatFiles.forEach((f,index)=>{
   const item=document.createElement('div');
   item.className='attach-chip';
 
-  // Show an actual thumbnail for image files
   if(f.type&&f.type.startsWith('image/')){
    const img=document.createElement('img');
    const url=URL.createObjectURL(f);
-
    previewUrls.push(url);
    img.src=url;
    img.alt=f.name;
@@ -484,7 +526,6 @@ function renderAttachPreview(){
   const remove=document.createElement('button');
   remove.textContent='✖ Remove';
   remove.className='alt';
-
   remove.onclick=()=>{
    pendingChatFiles.splice(index,1);
    renderAttachPreview();
@@ -599,11 +640,25 @@ function showTyp(){
  $('typ').textContent=n.length?(n.length>2?'Several people are typing…':n.join(' and ')+(n.length>1?' are':' is')+' typing…'):'';
 }
 setInterval(showTyp,1000);
+
+/* FIXED: PLAY SOUND FOR EVERY INCOMING MESSAGE, EVEN IN THE OPEN DM */
 s.on('msg',({room,m})=>{
  if(typers[room])delete typers[room][m.user];
  lastMessages[room]=m;
- if(room===cur){add(m);showTyp()}
- else{unread[room]=(unread[room]||0)+1;messageSound();if(S)render()}
+
+ // Ignore our own messages, but sound for every message from someone else.
+ // This runs whether the message is in the open room or another room.
+ if(m.k!==S?.key){
+  messageSound();
+ }
+
+ if(room===cur){
+  add(m);
+  showTyp();
+ }else{
+  unread[room]=(unread[room]||0)+1;
+  if(S)render();
+ }
 });
 
 async function send(gif){
