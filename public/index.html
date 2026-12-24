@@ -144,6 +144,62 @@ h5 span{cursor:pointer;font-size:16px}
 .mutual-list .item{padding:5px}
 .profile-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:8px 0}
 .call-system{justify-content:center;text-align:center;color:#b5bac1;background:#2b2d31;border:1px solid #3f4147;border-radius:8px;padding:10px;margin:16px auto;max-width:360px}
+
+/* INCOMING CALL POPUP */
+#incomingCall{
+ display:none;
+ position:fixed;
+ inset:0;
+ background:rgba(0,0,0,.75);
+ z-index:99999;
+ align-items:center;
+ justify-content:center;
+ padding:15px;
+}
+#incomingBox{
+ width:340px;
+ max-width:95vw;
+ background:#2b2d31;
+ border:1px solid #5865f2;
+ border-radius:16px;
+ padding:28px 20px;
+ text-align:center;
+ box-shadow:0 15px 60px #0009;
+ animation:callPopup .25s ease-out;
+}
+#incomingBox h2{
+ color:#fff;
+ margin:12px 0 5px;
+}
+#incomingBox p{
+ color:#b5bac1;
+ margin:8px 0;
+}
+#incomingBox .call-icon{
+ font-size:48px;
+ animation:callPulse 1.2s infinite;
+}
+#incomingBox .call-buttons{
+ display:flex;
+ gap:12px;
+ justify-content:center;
+ margin-top:22px;
+}
+#incomingBox button{
+ padding:12px 20px;
+ font-weight:600;
+}
+#incomingBox .accept-call{background:#23a55a}
+#incomingBox .reject-call{background:#da373c}
+@keyframes callPopup{
+ from{opacity:0;transform:scale(.88)}
+ to{opacity:1;transform:scale(1)}
+}
+@keyframes callPulse{
+ 0%,100%{transform:scale(1)}
+ 50%{transform:scale(1.13)}
+}
+
 @media(max-width:900px){#mem{width:210px;min-width:190px}}
 @media(max-width:650px){
  #col{width:150px;min-width:120px}
@@ -154,6 +210,7 @@ h5 span{cursor:pointer;font-size:16px}
  #msgs{padding:8px}
  #bar{padding:0 8px 10px}
  #bar button{padding:8px}
+ #incomingBox{width:310px;padding:24px 16px}
 }
 </style>
 </head>
@@ -205,6 +262,20 @@ h5 span{cursor:pointer;font-size:16px}
 </div>
 
 <div id="modal" onclick="if(event.target==this)closeM()"><div id="mbox"></div></div>
+
+<!-- INCOMING CALL POPUP -->
+<div id="incomingCall">
+ <div id="incomingBox">
+  <div class="call-icon">📞</div>
+  <h2 id="incomingName">Incoming call</h2>
+  <p>Someone is calling you on FriendChat...</p>
+  <div class="call-buttons">
+   <button class="accept-call" onclick="acceptIncoming()">✔ Accept</button>
+   <button class="reject-call" onclick="rejectIncoming()">✖ Reject</button>
+  </div>
+ </div>
+</div>
+
 <input type="file" id="fi" accept="image/*" hidden>
 <input type="file" id="chatFiles" multiple hidden>
 
@@ -213,7 +284,7 @@ h5 span{cursor:pointer;font-size:16px}
 const s=io(),$=i=>document.getElementById(i);
 const lastMessages={};
 let soundEnabled=localStorage.getItem('fcSound')!=='off';
-let ringtoneTimer=null,audioCtx=null;
+let ringtoneTimer=null,ringtoneToneTimer=null,audioCtx=null;
 
 /* BACKGROUND NOTIFICATION AUDIO */
 function unlockAudio(){
@@ -255,16 +326,24 @@ function messageSound(){
  setTimeout(()=>playTone(980,180),160);
 }
 
+/* LONGER REPEATING CALL RINGTONE */
 function callSound(){
  stopCallSound();
  if(!soundEnabled)return;
+
  callSoundOnce();
- ringtoneTimer=setInterval(callSoundOnce,1200);
+ ringtoneTimer=setInterval(callSoundOnce,1700);
 }
 
 function callSoundOnce(){
- playTone(520,350);
- setTimeout(()=>playTone(660,350),450);
+ if(!soundEnabled)return;
+
+ playTone(520,550,.16);
+
+ clearTimeout(ringtoneToneTimer);
+ ringtoneToneTimer=setTimeout(()=>{
+  if(soundEnabled)playTone(660,550,.16);
+ },650);
 }
 
 function stopCallSound(){
@@ -272,11 +351,19 @@ function stopCallSound(){
   clearInterval(ringtoneTimer);
   ringtoneTimer=null;
  }
+ if(ringtoneToneTimer){
+  clearTimeout(ringtoneToneTimer);
+  ringtoneToneTimer=null;
+ }
 }
 
 function toggleSound(){
  soundEnabled=!soundEnabled;
  localStorage.setItem('fcSound',soundEnabled?'on':'off');
+
+ if(!soundEnabled)stopCallSound();
+ else if(incomingRoom)callSound();
+
  renderCol();
 }
 
@@ -646,8 +733,6 @@ s.on('msg',({room,m})=>{
  if(typers[room])delete typers[room][m.user];
  lastMessages[room]=m;
 
- // Ignore our own messages, but sound for every message from someone else.
- // This runs whether the message is in the open room or another room.
  if(m.k!==S?.key){
   messageSound();
  }
@@ -779,14 +864,39 @@ function mk(id,user){
  pc.ontrack=e=>{if(e.streams[0])tile(e.streams[0],id,user)};
  return p;
 }
+
+/* INCOMING CALL POPUP AND BUTTONS */
 let incomingRoom=null;
+
+function showIncomingCall(user,room){
+ if(inCall||incomingRoom)return;
+
+ incomingRoom=room;
+ $('incomingName').textContent=user+' is calling you!';
+ $('incomingCall').style.display='flex';
+ callSound();
+}
+
+function acceptIncoming(){
+ if(!incomingRoom)return;
+
+ const room=incomingRoom;
+ incomingRoom=null;
+ $('incomingCall').style.display='none';
+ stopCallSound();
+ joinCall(room);
+}
+
+function rejectIncoming(){
+ incomingRoom=null;
+ $('incomingCall').style.display='none';
+ stopCallSound();
+}
+
 s.on('call-incoming',({room,user})=>{
- if(inCall)return;
- incomingRoom=room;callSound();
- if(confirm(user+' is calling you! Join the call?')){
-  stopCallSound();incomingRoom=null;joinCall(room);
- }else{stopCallSound();incomingRoom=null}
+ showIncomingCall(user,room);
 });
+
 s.on('call-peers',l=>l.forEach(p=>mk(p.id,p.user)));
 s.on('signal',async({from,user,data})=>{
  if(!inCall)return;
@@ -810,8 +920,12 @@ function drop(id){
  Object.keys(tiles).forEach(k=>{if(tiles[k].pid===id)untile(k)});
 }
 s.on('call-left',drop);
+
 async function joinCall(room){
- stopCallSound();incomingRoom=null;
+ stopCallSound();
+ incomingRoom=null;
+ $('incomingCall').style.display='none';
+
  if(inCall)leaveCall();
  try{mic=await navigator.mediaDevices.getUserMedia({audio:true})}
  catch(e){alert('Allow the microphone to join. (Calls need https or localhost.)');return}
@@ -839,7 +953,10 @@ async function toggleScr(){
  x.getVideoTracks()[0].onended=()=>{if(scr===x){stopStream(x);scr=null;renderCol()}};
 }
 function leaveCall(){
- stopCallSound();incomingRoom=null;if(!inCall)return;
+ stopCallSound();
+ incomingRoom=null;
+ $('incomingCall').style.display='none';
+ if(!inCall)return;
  localStreams().forEach(st=>st.getTracks().forEach(t=>t.stop()));
  mic=cam=scr=null;
  Object.keys(peers).forEach(drop);Object.keys(tiles).forEach(untile);
