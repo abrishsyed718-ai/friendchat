@@ -54,11 +54,11 @@ button{cursor:pointer;border:0;border-radius:4px;background:#5865f2;color:#fff;p
 <div id="main"><div id="top"></div>
 <div id="call"><div id="grid"></div></div>
 <div id="fr"></div>
-<div id="chat"><div id="msgs"></div><div id="typ"></div><div id="bar"><input id="t" placeholder="Message" autocomplete="off"><button onclick="tog('emo')">😀</button><button onclick="tog('gifs');gs('')">GIF</button><button onclick="send()">Send</button>
+<div id="chat"><div id="msgs"></div><div id="typ"></div><div id="attachPreview"></div><div id="bar"><input id="t" placeholder="Message" autocomplete="off"><button onclick="tog('emo')">😀</button><button onclick="tog('gifs');gs('')">GIF</button><button onclick="pickChatFiles()" title="Attach files">📎</button><button onclick="send()">Send</button>
 <div class="pop" id="emo"></div><div class="pop" id="gifs"><input id="q" placeholder="Search GIPHY GIFs" oninput="gs(this.value)"><div id="gr"></div><small>Powered by GIPHY</small></div></div></div></div>
 <div id="mem"></div></div>
 <div id="modal" onclick="if(event.target==this)closeM()"><div id="mbox"></div></div><input type="file" id="fi" accept="image/*" hidden>
-<script src="/socket.io/socket.io.js"></script><script>
+<input type="file" id="chatFiles" multiple accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.rar" hidden>
 const s=io(),$=i=>document.getElementById(i);
  const lastMessages = {};
  // ===== FriendChat notification sounds =====
@@ -208,6 +208,94 @@ function renderMem(){
 function addF(){s.emit('fadd',$('fn').value,r=>{$('fm').textContent=r.err||r.ok;$('fm').style.color=r.err?'#f23f42':'#23a55a';if(r.ok)$('fn').value=''})}
 
 // ----- messages -----
+ // ===== Chat attachments =====
+let pendingChatFiles=[];
+let sendingFiles=false;
+
+function pickChatFiles(){
+  $('chatFiles').click();
+}
+
+function renderAttachPreview(){
+  const box=$('attachPreview');
+  box.innerHTML='';
+  pendingChatFiles.forEach((f,index)=>{
+    const item=document.createElement('span');
+    item.className='attach-chip';
+    item.textContent='📎 '+f.name+' ';
+
+    const remove=document.createElement('button');
+    remove.textContent='✖';
+    remove.onclick=()=>{
+      pendingChatFiles.splice(index,1);
+      renderAttachPreview();
+    };
+
+    item.append(remove);
+    box.append(item);
+  });
+}
+
+$('chatFiles').onchange=()=>{
+  const files=[...$('chatFiles').files];
+
+  for(const f of files){
+    if(pendingChatFiles.length>=10){
+      alert('Maximum 10 files per message.');
+      break;
+    }
+
+    if(f.size>8*1024*1024){
+      alert(f.name+' is too large. Maximum 8 MB per file.');
+      continue;
+    }
+
+    const type=f.type.toLowerCase();
+    const allowed=
+      ['image/png','image/jpeg','image/gif','image/webp',
+       'video/mp4','video/webm','video/quicktime',
+       'application/pdf','application/msword',
+       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+       'application/vnd.ms-excel',
+       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+       'application/vnd.ms-powerpoint',
+       'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+       'text/plain','application/zip','application/x-rar-compressed',
+       'application/vnd.rar'];
+
+    if(!allowed.includes(type)){
+      alert(f.name+' is not a supported file type.');
+      continue;
+    }
+
+    pendingChatFiles.push(f);
+  }
+
+  $('chatFiles').value='';
+  renderAttachPreview();
+};
+
+function readChatFile(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(Error('Could not read '+file.name));
+    reader.readAsDataURL(file);
+  });
+}
+
+function uploadChatFile(file){
+  return readChatFile(file).then(data=>new Promise((resolve,reject)=>{
+    s.emit('upload-file',{
+      name:file.name,
+      type:file.type,
+      data
+    },r=>{
+      if(!r||r.err)reject(Error(r?.err||'Upload failed'));
+      else resolve(r);
+    });
+  }));
+}
 function add(m){const d=document.createElement('div');d.className='m';d.dataset.id=m.id;d._m=m;
  const body=document.createElement('div'),h=document.createElement('b');h.textContent=m.user;
  const t=document.createElement('small');t.textContent=new Date(m.t).toLocaleString([],{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'});
