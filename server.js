@@ -985,5 +985,4 @@ load().then(()=>{
 });
 
 
-
-i js give u index.html and now i am losing my temper pls be quick
+broo pls start or my this chat limit will end
