@@ -211,6 +211,31 @@ h5 span{cursor:pointer;font-size:16px}
  #bar button{padding:8px}
  #incomingBox{width:310px;padding:24px 16px}
 }
+
+/* PHONE ONLY */
+#mback{display:none}
+@media (max-width:700px), (max-height:500px) and (pointer:coarse){
+ body{height:100dvh}
+ input,textarea{font-size:16px}
+ #login{width:92vw;padding:24px}
+ #rail{width:64px}
+ #col{flex:1;width:auto;min-width:0}
+ #main,#mem{display:none!important}
+ body.m-open #rail,body.m-open #col{display:none}
+ body.m-open #main{display:flex!important}
+ #mback{display:block;text-align:left;background:#2b2d31;padding:12px 14px;border-radius:0;font-size:16px}
+ .item{padding:12px 10px;font-size:16px}
+ #top{overflow-x:auto;flex-wrap:nowrap;white-space:nowrap}
+ .tab{padding:8px 10px}
+ #msgs{padding:8px 10px}
+ .m img,.m video{max-width:100%}
+ #bar{flex-wrap:wrap;padding:0 8px 10px}
+ #bar input{flex:1 0 100%;padding:12px}
+ #bar button{flex:1;padding:10px}
+ .pop{left:8px;right:8px;width:auto;bottom:110px;max-height:45vh}
+ #emo{width:auto;max-height:45vh}
+ .tile{width:46%;height:120px}
+}
 </style>
 </head>
 <body>
@@ -236,6 +261,7 @@ h5 span{cursor:pointer;font-size:16px}
   <div id="upanel"></div>
  </div>
  <div id="main">
+  <button id="mback">‹ Back</button>
   <div id="top"></div>
   <div id="call"><div id="grid"></div></div>
   <div id="fr"></div>
@@ -1094,7 +1120,18 @@ function logout(){
  location.reload();
 }
 </script>
+<script>
+// Phone only: switch between the chat list and the open chat
+(()=>{
+ const open=v=>document.body.classList.toggle('m-open',v);
+ document.getElementById('col').addEventListener('click',e=>{
+  const el=e.target.closest('.item[onclick]');
+  if(el&&/goHome|openDM|openCh|joinCall/.test(el.getAttribute('onclick')))open(true);
+ });
+ document.getElementById('mback').onclick=()=>open(false);
+ document.getElementById('rail').addEventListener('click',()=>open(false));
+ document.querySelector('.accept-call').addEventListener('click',()=>open(true));
+})();
+</script>
 </body>
 </html>
-
-
