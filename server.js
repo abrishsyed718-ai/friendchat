@@ -211,6 +211,14 @@ const pu=k=>{
   };
 };
 
+// Find accounts by their CURRENT username only
+const findByName=name=>{
+  const n=String(name||'').trim().toLowerCase();
+  return Object.keys(db.users).filter(k=>
+    String(db.users[k].name||'').toLowerCase()===n
+  );
+};
+
 const dmRoom=(a,b)=>'d:'+[a,b].sort().join('|');
 
 function users(room){
@@ -390,11 +398,13 @@ io.on('connection',s=>{
       return cb?.({err:'Username: 3-20 letters/numbers. Password: 6+ characters.'});
     }
 
-    const key=u.toLowerCase();
-
-    if(db.users[key]){
+    if(findByName(u).length){
       return cb?.({err:'Username already taken.'});
     }
+
+    // An old, changed username can be reused, so give it a fresh account ID
+    let key=u.toLowerCase();
+    while(db.users[key])key=u.toLowerCase()+'-'+crypto.randomBytes(3).toString('hex');
 
     const r=db.users[key]=newUser(u,p);
     save();
@@ -402,19 +412,15 @@ io.on('connection',s=>{
     enter(key);
   });
 
-  // Login using account key OR changed display username
+  // Login with the current username only
   s.on('login',({u,p}={},cb)=>{
-    const input=String(u||'').trim().toLowerCase();
-
-    const k=db.users[input]
-      ?input
-      :Object.keys(db.users).find(x=>
-        String(db.users[x].name||'').toLowerCase()===input
-      );
+    const k=findByName(u).find(x=>
+      bcrypt.compareSync(String(p||''),db.users[x].hash)
+    );
 
     const r=k&&db.users[k];
 
-    if(!r||!bcrypt.compareSync(String(p||''),r.hash)){
+    if(!r){
       return cb?.({err:'Wrong username or password.'});
     }
 
@@ -492,7 +498,7 @@ io.on('connection',s=>{
   s.on('fadd',(n,cb)=>{
     if(!s.u)return cb?.({err:'Please log in again.'});
 
-    const k=String(n||'').trim().toLowerCase();
+    const k=findByName(n)[0];
     const me=db.users[s.u],o=db.users[k];
 
     if(!o||k==s.u)return cb?.({err:'User not found.'});
@@ -983,5 +989,3 @@ load().then(()=>{
   console.error('Startup failed:',e.message);
   process.exit(1);
 });
-
-
