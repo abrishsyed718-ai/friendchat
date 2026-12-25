@@ -61,7 +61,7 @@ const delMedia=async id=>{
   }catch(e){}
 };
 
-// GIPHY
+// GIPHY proxy
 app.get('/api/gifs',async(req,res)=>{
   const k=process.env.GIPHY_KEY;
   if(!k)return res.json({error:'nokey'});
@@ -84,7 +84,7 @@ app.get('/api/gifs',async(req,res)=>{
   }
 });
 
-// DATABASE
+// Database
 let db={users:{},servers:{},msgs:{},files:{}};
 let saveFn=async()=>{};
 
@@ -120,16 +120,11 @@ async function load(){
   db.msgs=db.msgs||{};
   db.files=db.files||{};
 
-  Object.entries(db.users).forEach(([key,u])=>{
+  Object.values(db.users).forEach(u=>{
     u.friends=u.friends||[];
     u.inReq=u.inReq||[];
     u.outReq=u.outReq||[];
     u.bio=u.bio||'';
-
-    // The account key is the permanent login username.
-    // Existing accounts keep their original login username.
-    u.loginName=u.loginName||key;
-    u.name=u.name||u.loginName;
   });
 
   Object.values(db.servers).forEach(s=>{
@@ -145,7 +140,7 @@ const save=()=>{
   tm=setTimeout(()=>saveFn().catch(console.error),800);
 };
 
-// IMAGES
+// Images
 app.get('/img/:k/:w',async(req,res)=>{
   const u=db.users[req.params.k];
   const im=u&&u[req.params.w=='b'?'banner':'avatar'];
@@ -170,7 +165,7 @@ app.get('/img/:k/:w',async(req,res)=>{
   }
 });
 
-// ATTACHMENTS
+// Attachment downloads
 app.get('/attachment/:id',async(req,res)=>{
   try{
     const f=db.files[req.params.id];
@@ -197,7 +192,7 @@ app.get('/attachment/:id',async(req,res)=>{
   }
 });
 
-// ONLINE USERS AND CALLS
+// Online users and calls
 const on=new Map();
 const calls={};
 
@@ -315,7 +310,7 @@ function befriend(a,b){
 
 const can=(sv,k)=>!!sv&&(sv.owner==k||(sv.mods||[]).includes(k));
 
-// PROFILE DETAILS
+// Public profile details, including mutual friends and servers
 function profileDetails(me,target){
   const a=db.users[me],b=db.users[target];
   if(!a||!b)return null;
@@ -345,7 +340,7 @@ function profileDetails(me,target){
   };
 }
 
-// CALL SYSTEM MESSAGES
+// Persist call messages in DM history
 function callMessage(room,text){
   if(!room.startsWith('d:'))return;
 
@@ -376,9 +371,8 @@ io.on('connection',s=>{
     pushRel(k);
   };
 
-  const newUser=(loginName,password)=>({
-    loginName,
-    name:loginName,
+  const newUser=(name,password)=>({
+    name,
     hash:bcrypt.hashSync(password,10),
     token:crypto.randomBytes(24).toString('hex'),
     friends:[],
@@ -387,7 +381,7 @@ io.on('connection',s=>{
     bio:''
   });
 
-  // REGISTER
+  // Register
   s.on('register',({u,p}={},cb)=>{
     u=String(u||'').trim();
     p=String(p||'');
@@ -408,21 +402,27 @@ io.on('connection',s=>{
     enter(key);
   });
 
-  // LOGIN: ONLY THE PERMANENT LOGIN USERNAME WORKS.
-  // Changing a display name will never change login credentials.
+  // Login using account key OR changed display username
   s.on('login',({u,p}={},cb)=>{
     const input=String(u||'').trim().toLowerCase();
-    const r=db.users[input];
+
+    const k=db.users[input]
+      ?input
+      :Object.keys(db.users).find(x=>
+        String(db.users[x].name||'').toLowerCase()===input
+      );
+
+    const r=k&&db.users[k];
 
     if(!r||!bcrypt.compareSync(String(p||''),r.hash)){
-      return cb?.({err:'Wrong login username or password.'});
+      return cb?.({err:'Wrong username or password.'});
     }
 
     cb?.({token:r.token});
-    enter(input);
+    enter(k);
   });
 
-  // RESUME SESSION
+  // Resume session
   s.on('resume',(t,cb)=>{
     const k=Object.keys(db.users).find(x=>
       db.users[x].token===String(t||'')
@@ -434,7 +434,7 @@ io.on('connection',s=>{
     enter(k);
   });
 
-  // CHANGE DISPLAY NAME
+  // Change username
   s.on('change-username',(value,cb)=>{
     if(!s.u||!db.users[s.u]){
       return cb?.({err:'Please log in again.'});
@@ -443,7 +443,7 @@ io.on('connection',s=>{
     const name=String(value||'').trim();
 
     if(!/^\w{3,20}$/.test(name)){
-      return cb?.({err:'Display name must be 3-20 letters or numbers.'});
+      return cb?.({err:'Username must be 3-20 letters or numbers.'});
     }
 
     const lower=name.toLowerCase();
@@ -452,7 +452,7 @@ io.on('connection',s=>{
       key!==s.u&&String(u.name||'').toLowerCase()===lower
     );
 
-    if(taken)return cb?.({err:'That display name is already taken.'});
+    if(taken)return cb?.({err:'That username is already taken.'});
 
     db.users[s.u].name=name;
     save();
@@ -460,7 +460,7 @@ io.on('connection',s=>{
     cb?.({ok:true,name});
   });
 
-  // UPDATE BIO
+  // Update bio
   s.on('set-bio',(value,cb)=>{
     if(!s.u||!db.users[s.u]){
       return cb?.({err:'Please log in again.'});
@@ -474,7 +474,7 @@ io.on('connection',s=>{
     cb?.({ok:true,bio});
   });
 
-  // GET PROFILE DETAILS
+  // Get profile details
   s.on('profile-details',(target,cb)=>{
     if(!s.u||!db.users[s.u]){
       return cb?.({err:'Please log in again.'});
@@ -488,14 +488,14 @@ io.on('connection',s=>{
     cb?.({ok:true,profile:details});
   });
 
-  // FRIENDS
+  // Friends
   s.on('fadd',(n,cb)=>{
     if(!s.u)return cb?.({err:'Please log in again.'});
 
     const k=String(n||'').trim().toLowerCase();
     const me=db.users[s.u],o=db.users[k];
 
-    if(!o||k==s.u)return cb?.({err:'User not found. Enter their login username.'});
+    if(!o||k==s.u)return cb?.({err:'User not found.'});
     if(me.friends.includes(k))return cb?.({err:'You are already friends.'});
     if(me.outReq.includes(k))return cb?.({err:'Request already sent.'});
 
@@ -534,7 +534,7 @@ io.on('connection',s=>{
     }
   });
 
-  // CREATE SERVER
+  // Create server
   s.on('screate',(name,cb)=>{
     if(!s.u)return cb?.({err:'Please log in again.'});
 
@@ -561,7 +561,7 @@ io.on('connection',s=>{
     cb?.({id});
   });
 
-  // JOIN SERVER
+  // Join server
   s.on('sjoin',(code,cb)=>{
     if(!s.u)return cb?.({err:'Please log in again.'});
 
@@ -580,7 +580,7 @@ io.on('connection',s=>{
     cb?.({id:sv.id});
   });
 
-  // CREATE CHANNEL
+  // Create channel
   s.on('chcreate',({sid,name,type}={})=>{
     const sv=db.servers[sid];
     if(!s.u||!sv||!can(sv,s.u))return;
@@ -600,7 +600,8 @@ io.on('connection',s=>{
     sv.members.forEach(push);
   });
 
-  // UPLOAD FILES
+  // Upload files, including ZIP and EXE.
+  // Active web content is blocked and attachments are never executed.
   s.on('upload-file',async({name,type,data}={},cb)=>{
     try{
       if(!s.u)return cb?.({err:'Please log in again.'});
@@ -655,12 +656,12 @@ io.on('connection',s=>{
     }
   });
 
-  // MESSAGE HISTORY
+  // Message history
   s.on('hist',(room,cb)=>{
     cb?.(s.u&&aud(room,s.u)?(db.msgs[room]||[]):[]);
   });
 
-  // SEND MESSAGE
+  // Send message
   s.on('msg',({room,text,gif,attachments}={})=>{
     if(!s.u)return;
 
@@ -706,7 +707,7 @@ io.on('connection',s=>{
     a.forEach(k=>io.to('u:'+k).emit('msg',{room,m}));
   });
 
-  // PROFILE PICTURE AND BANNER
+  // Profile picture and banner
   s.on('setimg',async({kind,url,data}={},cb)=>{
     try{
       if(!s.u)return cb?.({err:'Please log in again.'});
@@ -752,7 +753,7 @@ io.on('connection',s=>{
     }
   });
 
-  // EDIT MESSAGE
+  // Edit message
   s.on('medit',({room,id,text}={})=>{
     const L=db.msgs[room];
     const a=s.u&&L&&aud(room,s.u);
@@ -770,7 +771,7 @@ io.on('connection',s=>{
     a.forEach(k=>io.to('u:'+k).emit('mupd',{room,id,text}));
   });
 
-  // DELETE MESSAGE
+  // Delete message
   s.on('mdel',({room,id}={})=>{
     const L=db.msgs[room];
     const a=s.u&&L&&aud(room,s.u);
@@ -789,7 +790,7 @@ io.on('connection',s=>{
     a.forEach(k=>io.to('u:'+k).emit('mdel',{room,id}));
   });
 
-  // TYPING
+  // Typing indicator
   s.on('typing',room=>{
     const a=s.u&&aud(room,s.u);
     if(a){
@@ -804,7 +805,7 @@ io.on('connection',s=>{
     }
   });
 
-  // LEAVE SERVER
+  // Leave server
   s.on('sleave',sid=>{
     const sv=db.servers[sid];
     if(!s.u||!sv||sv.owner==s.u||!sv.members.includes(s.u))return;
@@ -817,7 +818,7 @@ io.on('connection',s=>{
     sv.members.forEach(push);
   });
 
-  // DELETE SERVER
+  // Delete server
   s.on('sdel',sid=>{
     const sv=db.servers[sid];
     if(!s.u||!sv||sv.owner!=s.u)return;
@@ -832,7 +833,7 @@ io.on('connection',s=>{
     sv.members.forEach(push);
   });
 
-  // KICK MEMBER
+  // Kick member
   s.on('kick',({sid,k}={})=>{
     const sv=db.servers[sid];
 
@@ -847,7 +848,7 @@ io.on('connection',s=>{
     sv.members.forEach(push);
   });
 
-  // MODERATOR ROLE
+  // Moderator role
   s.on('mod',({sid,k,on:v}={})=>{
     const sv=db.servers[sid];
 
@@ -860,7 +861,7 @@ io.on('connection',s=>{
     sv.members.forEach(push);
   });
 
-  // DELETE CHANNEL
+  // Delete channel
   s.on('chdel',({sid,ch}={})=>{
     const sv=db.servers[sid];
     if(!s.u||!sv||!can(sv,s.u))return;
@@ -876,7 +877,7 @@ io.on('connection',s=>{
     sv.members.forEach(push);
   });
 
-  // CALLS
+  // Calls
   const cmem=room=>{
     (users(room)||[]).forEach(k=>io.to('u:'+k).emit('state',snap(k)));
   };
@@ -920,8 +921,6 @@ io.on('connection',s=>{
 
     if(wasEmpty){
       callMessage(room,'📞 Call started');
-    }else{
-      callMessage(room,'📞 '+db.users[s.u].name+' joined the call');
     }
 
     const activeUsers=new Set(
@@ -954,7 +953,7 @@ io.on('connection',s=>{
     }
   });
 
-  // DISCONNECT
+  // Disconnect
   s.on('disconnect',()=>{
     leave();
 
@@ -984,3 +983,7 @@ load().then(()=>{
   console.error('Startup failed:',e.message);
   process.exit(1);
 });
+
+
+
+i js give u index.html and now i am losing my temper pls be quick
