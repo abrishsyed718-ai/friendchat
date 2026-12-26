@@ -299,6 +299,9 @@ body.drag #main{outline:3px dashed #5865f2;outline-offset:-8px}
 .stk{width:80px;height:80px;object-fit:contain;cursor:pointer}
 .stk.small{width:36px;height:36px}
 
+.menugrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 16px 16px}
+.dlg .menugrid button{padding:14px 8px;background:#2b2d31}
+
 /* PHONE ONLY */
 #mback{display:none}
 @media (max-width:700px), (max-height:500px) and (pointer:coarse){
@@ -600,13 +603,7 @@ function renderCol(){
    <button class="${cam?'on':''}" onclick="toggleCam()">📷</button>
    <button class="${scr?'on':''}" onclick="toggleScr()">🖥</button>
    <button class="x" onclick="leaveCall()">✖</button></div>`:'')+
-  `<button onclick="openMusic()" class="alt" style="width:100%;margin:0 0 8px">🎵 Music</button>
-  <button onclick="openTheme()" class="alt" style="width:100%;margin:0 0 8px">🎨 Theme</button>
-  <button onclick="openVoice()" class="alt" style="width:100%;margin:0 0 8px">🎙 Voice &amp; sound</button>
-  <button onclick="openBoard()" class="alt" style="width:100%;margin:0 0 8px">🔊 Soundboard</button>
-  <button onclick="openDiscover()" class="alt" style="width:100%;margin:0 0 8px">🔍 Find servers</button>
-  <button onclick="openAccounts()" class="alt" style="width:100%;margin:0 0 8px">👤 Switch account</button>
-  <button onclick="openStickers()" class="alt" style="width:100%;margin:0 0 8px">😺 Stickers &amp; emojis</button>
+  `<button onclick="openMenu()" class="alt" style="width:100%;margin:0 0 8px">☰ Menu</button>
   <div class="me" style="cursor:pointer" onclick="editProfile()">${av(S.me,true,S.key)}<b>${esc(S.me)}</b></div>
    <button onclick="toggleSound()" class="alt" style="width:100%;margin-top:7px">${soundEnabled?'🔔 Sounds on':'🔕 Sounds off'}</button>
    <button onclick="logout()" style="width:100%;margin-top:8px;background:#da373c">Log Out</button>`;
@@ -1496,7 +1493,7 @@ function openMusic(){
  bg.onclick=e=>{if(e.target===bg)bg.remove()};
  foot.append(close);
  const q=el('input','dlg-in'),found=el('div','plist');
- q.placeholder='Search, or paste a YouTube or MP3 link';
+ q.placeholder='Search YouTube songs';
  const go=el('button','dlg-ok msub','🔍 Search');
  go.onclick=async()=>{
   const text=q.value.trim();if(!text)return;
@@ -1504,15 +1501,17 @@ function openMusic(){
   if(yt){playYoutube(yt[1]);bg.remove();return}
   if(/^https:\/\//i.test(text)){const one=[{name:'Online link',url:text}];rows(found,one);playSong(one,0);return}
   found.textContent='Searching...';
-  try{
-   const r=await fetch('https://api.audius.co/v1/tracks/search?app_name=FriendChat&query='+encodeURIComponent(text));
-   if(!r.ok)throw Error(r.status);
-   const list=((await r.json()).data||[]).slice(0,20).map(t=>({
-    name:t.title+' — '+(t.user?.name||'Unknown'),
-    url:'https://api.audius.co/v1/tracks/'+encodeURIComponent(t.id)+'/stream?app_name=FriendChat'
-   }));
-   rows(found,list);
-  }catch(e){found.textContent='Search failed. Try again later.'}
+  const yt2=await new Promise(done=>s.timeout(8000).emit('ytsearch',text,(err,r)=>done(err?{err:'YouTube search is not on your server yet. Update server.js.'}:r)));
+  if(yt2?.list?.length){
+   found.textContent='';
+   yt2.list.forEach(x=>{
+    const t=new DOMParser().parseFromString(x.title,'text/html').body.textContent;
+    const row=el('div','srow'),b=el('button','dlg-ok','▶ '+t+' · '+x.by);
+    b.onclick=()=>{bg.remove();playYoutube(x.id)};row.append(b);found.append(row);
+   });
+   return;
+  }
+  found.textContent=yt2?.err||'Nothing found on YouTube.';
  };
  q.onkeydown=e=>{if(e.key==='Enter')go.click()};
  box.append(el('h3','','🎵 Music'),el('h3','msub','Online'),q,go,found,el('h3','msub','Saved songs'),mine,edit,el('h3','msub','From this device'),dev,pick,foot);
@@ -1768,22 +1767,21 @@ function popup(title){
 }
 // Add an online song to your profile
 function searchSong(done){
- const p=popup('Add online song'),q=mk('input','dlg-in'),out=mk('div','plist');
+ const p=popup('Add YouTube song'),q=mk('input','dlg-in'),out=mk('div','plist');
  q.placeholder='Song or artist, then press Enter';p.add(q,out);q.focus();
- q.onkeydown=async e=>{
+ q.onkeydown=e=>{
   if(e.key!=='Enter'||!q.value.trim())return;
   out.textContent='Searching...';
-  try{
-   const r=await fetch('https://api.audius.co/v1/tracks/search?app_name=FriendChat&query='+encodeURIComponent(q.value.trim()));
-   if(!r.ok)throw Error();
-   const list=((await r.json()).data||[]).slice(0,15);
-   out.textContent=list.length?'':'No songs found.';
-   list.forEach(t=>{
-    const name=t.title+' — '+(t.user?.name||'Unknown'),row=mk('div','srow'),b=mk('button','dlg-ok','+ '+name);
-    b.onclick=()=>s.emit('song-online',{id:t.id,name},x=>{if(x.err)return say(x.err);p.close();done()});
+  s.emit('ytsearch',q.value.trim(),r=>{
+   if(r.err){out.textContent=r.err;return}
+   out.textContent=r.list.length?'':'Nothing found.';
+   r.list.forEach(x=>{
+    const name=new DOMParser().parseFromString(x.title,'text/html').body.textContent+' · '+x.by;
+    const row=mk('div','srow'),b=mk('button','dlg-ok','+ '+name);
+    b.onclick=()=>s.emit('song-online',{id:x.id,name},y=>{if(y.err)return say(y.err);p.close();done()});
     row.append(b);out.append(row);
    });
-  }catch(e){out.textContent='Search failed. Try again later.'}
+  });
  };
 }
 // Songs in the profile side bar
@@ -1880,13 +1878,6 @@ function openYtSearch(){
   });
  };
 }
-const baseMusic=openMusic;
-openMusic=()=>{
- baseMusic();
- const box=[...document.querySelectorAll('.dlg')].pop(),b=mk('button','dlg-ok msub','▶ Search YouTube');
- b.onclick=()=>{box.parentNode.remove();openYtSearch()};box.querySelector('h3').after(b);
-};
-
 // Switch between accounts saved on this device
 const accounts=()=>{try{return JSON.parse(localStorage.accounts||'[]')}catch(e){return []}};
 const keep=list=>{try{localStorage.accounts=JSON.stringify(list)}catch(e){}};
@@ -2026,6 +2017,20 @@ function addWallButtons(){
 ['mem','modal'].forEach(x=>new MutationObserver(addWallButtons).observe($(x),{childList:true,subtree:true}));
 let wallRoom='';
 new MutationObserver(()=>{if(cur!==wallRoom){wallRoom=cur;applyTheme()}}).observe($('main'),{childList:true,subtree:true});
+</script>
+<script>
+function openMenu(){
+ const p=popup('☰ Menu'),grid=mk('div','menugrid');
+ [['🎵 Music',openMusic],['🎨 Theme',openTheme],['🎙 Voice & sound',openVoice],['🔊 Soundboard',openBoard],['😺 Stickers & emojis',openStickers],['🔍 Find servers',openDiscover],['👤 Switch account',openAccounts]].forEach(([label,run])=>{
+  const b=mk('button','dlg-no',label);b.onclick=()=>{p.close();run()};grid.append(b);
+ });
+ p.add(grid);
+}
+</script>
+<script>
+// Saved YouTube songs open in the video player
+const basePlaySong=playSong;
+playSong=(list,i)=>list[i].url.startsWith('yt:')?playYoutube(list[i].url.slice(3)):basePlaySong(list,i);
 </script>
 </body>
 </html>
