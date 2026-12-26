@@ -267,6 +267,15 @@ button:active,.item:active,.ic:active,.rx span:active{transform:scale(.95)}
 @media (max-width:700px){body.m-open #main{animation:slide .18s ease-out}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+.swap{text-align:center;margin:14px 0 0;color:#b5bac1;font-size:14px}
+.swap a{color:#00a8fc;cursor:pointer}
+
+#shuf.on{background:#5865f2}
+.dlg .msub{font-size:13px;color:#b5bac1;margin:8px 16px}
+.dlg .plist{max-height:22vh;margin:0 16px}
+.dlg .srow button{padding:10px;text-align:left}
+#player{flex-wrap:wrap;justify-content:center}
+
 /* PHONE ONLY */
 #mback{display:none}
 @media (max-width:700px), (max-height:500px) and (pointer:coarse){
@@ -307,12 +316,12 @@ button:active,.item:active,.ic:active,.rx span:active{transform:scale(.95)}
 <input id="em" class="reg" type="email" placeholder="Email (optional)">
 <div id="err"></div>
 <button class="lg" onclick="auth('login')">Log in</button>
-<button class="lg alt" onclick="location.hash='register'">Create account</button>
 <button class="reg" onclick="signup()">Create my account</button>
-<button class="reg alt" onclick="location.hash=''">Back to log in</button>
 <button class="lg alt" onclick="location.hash='forgot'">Forgot password?</button>
 <button class="fg" onclick="resetPass()">Change password</button>
 <button class="fg alt" onclick="location.hash=''">Back to log in</button>
+<p class="lg swap">No account? <a href="#register">Sign up</a></p>
+<p class="reg swap">Already have an account? <a href="#">Log in</a></p>
 </div>
 
 <div id="app">
@@ -320,6 +329,7 @@ button:active,.item:active,.ic:active,.rx span:active{transform:scale(.95)}
   <div class="ic" id="home" title="Home" onclick="goHome()">🏠</div>
   <div id="svs" style="display:contents"></div>
   <div class="ic add" title="Create or join a server" onclick="addSrv()">＋</div>
+  <div class="ic" title="Music" onclick="openMusic()">🎵</div>
  </div>
  <div id="col">
   <div id="chead"></div>
@@ -1372,12 +1382,14 @@ function newPoll(){
  bg.append(box);document.body.append(bg);q.focus();
 }
 </script>
-<div id="player"><span id="sname"></span><audio id="song" controls></audio><button onclick="stopSong()">✕</button></div>
+<div id="player"><span id="sname"></span><button onclick="skip(-1)">⏮</button><audio id="song" controls></audio><button onclick="skip(1)">⏭</button><button id="shuf" onclick="toggleShuffle()" title="Shuffle">🔀</button><button onclick="stopSong()">✕</button></div>
+<input type="file" id="localSongs" accept="audio/*" multiple hidden>
 <input type="file" id="songFile" accept="audio/*" hidden>
 <script>
 // Separate create-account page (address ends with #register)
 function showPage(){
- const h=location.hash;
+ const h=location.hash,box=$('login');
+ box.style.animation='none';box.offsetWidth;box.style.animation='';
  $('login').classList.toggle('signup',h==='#register');
  $('login').classList.toggle('forgot',h==='#forgot');
  $('login').querySelector('h2').textContent=h==='#register'?'Create account':h==='#forgot'?'Reset password':'FriendChat';
@@ -1412,7 +1424,51 @@ function playSong(list,i){
  $('player').style.display='flex';$('song').play().catch(()=>{});
 }
 function stopSong(){$('song').pause();$('player').style.display='none'}
-$('song').onended=()=>playSong(queue,(at+1)%queue.length);
+let shuffle=false,local=[];
+function skip(n){
+ if(!queue.length)return;
+ let i=(at+n+queue.length)%queue.length;
+ if(shuffle&&queue.length>1){do{i=Math.floor(Math.random()*queue.length)}while(i===at)}
+ playSong(queue,i);
+}
+function toggleShuffle(){shuffle=!shuffle;$('shuf').classList.toggle('on',shuffle)}
+$('song').onended=()=>skip(1);
+if('mediaSession' in navigator){
+ navigator.mediaSession.setActionHandler('previoustrack',()=>skip(-1));
+ navigator.mediaSession.setActionHandler('nexttrack',()=>skip(1));
+}
+
+// Music screen
+function openMusic(){
+ const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e};
+ const bg=el('div','dlg-bg'),box=el('div','dlg'),mine=el('div','plist'),dev=el('div','plist'),foot=el('div','dlg-foot');
+ const rows=(host,list)=>{
+  host.textContent='';
+  list.forEach((x,i)=>{
+   const row=el('div','srow'),b=el('button','dlg-ok','▶ '+x.name);
+   b.onclick=()=>playSong(list,i);row.append(b);host.append(row);
+  });
+  if(!list.length)host.append(el('p','mut','No songs yet.'));
+ };
+ const load=()=>s.emit('songs',S.key,list=>rows(mine,list));
+ const pick=el('button','dlg-no','📂 Play songs from this device');
+ pick.onclick=()=>{
+  const f=$('localSongs');f.value='';
+  f.onchange=()=>{
+   local=local.concat([...f.files].map(x=>({name:x.name.replace(/\.\w+$/,''),url:URL.createObjectURL(x)})));
+   rows(dev,local);
+  };
+  f.click();
+ };
+ const edit=el('button','dlg-no','Add or remove saved songs'),close=el('button','dlg-ok','Close');
+ edit.onclick=()=>{bg.remove();editProfile()};
+ close.onclick=()=>bg.remove();
+ bg.onclick=e=>{if(e.target===bg)bg.remove()};
+ foot.append(close);
+ box.append(el('h3','','🎵 Music'),el('h3','msub','Saved songs'),mine,edit,el('h3','msub','From this device'),dev,pick,foot);
+ bg.append(box);document.body.append(bg);
+ load();rows(dev,local);
+}
 function drawSongs(k,edit){
  const host=$('modal').querySelector(edit?'#newBio':'.profile-actions');
  if(!host)return;
