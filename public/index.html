@@ -1290,7 +1290,15 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch
 
 // Paperclip menu and polls
 const amenu=$('amenu');
-function attachMenu(){amenu.style.display=amenu.style.display==='block'?'none':'block'}
+function attachMenu(){
+ if(amenu.style.display==='block'){amenu.style.display='none';return}
+ amenu.style.display='block';
+ const r=document.querySelector('[onclick="attachMenu()"]').getBoundingClientRect();
+ const left=r.left+r.width/2-amenu.offsetWidth/2;
+ amenu.style.left=Math.max(8,Math.min(left,innerWidth-amenu.offsetWidth-8))+'px';
+ amenu.style.right='auto';
+ amenu.style.bottom=(innerHeight-r.top+8)+'px';
+}
 amenu.children[0].onclick=()=>{amenu.style.display='none';pickChatFiles()};
 amenu.children[1].onclick=()=>{amenu.style.display='none';newPoll()};
 document.addEventListener('click',e=>{if(!e.target.closest('#amenu,[onclick="attachMenu()"]'))amenu.style.display='none'});
