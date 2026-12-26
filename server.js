@@ -17,9 +17,22 @@ try{
 
 const app=express();
 const srv=http.createServer(app);
-const io=new Server(srv,{maxHttpBufferSize:16e6});
+const io=new Server(srv,{perMessageDeflate:{threshold:2048},maxHttpBufferSize:16e6});
 
-app.use(express.static(path.join(__dirname,'public')));
+// Send the page compressed so it loads much faster
+let page;
+app.get(['/','/index.html'],(req,res,next)=>{
+  try{
+    if(!page){
+      const raw=fs.readFileSync(path.join(__dirname,'public','index.html'));
+      page={raw,gz:require('zlib').gzipSync(raw,{level:9})};
+    }
+  }catch(e){return next()}
+  res.set({'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache','Vary':'Accept-Encoding'});
+  if(req.acceptsEncodings('gzip')){res.set('Content-Encoding','gzip');return res.send(page.gz)}
+  res.send(page.raw);
+});
+app.use(express.static(path.join(__dirname,'public'),{maxAge:'1h'}));
 
 const rid=()=>crypto.randomBytes(8).toString('hex');
 
@@ -175,14 +188,14 @@ app.get('/attachment/:id',async(req,res)=>{
     if(!buf)return res.sendStatus(404);
 
     const safe=String(f.name||'download').replace(/["\\\r\n]/g,'_');
-    const inline=/^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm|quicktime))$/.test(f.type);
+    const inline=/^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm|quicktime)|audio\/[\w.+-]+)$/.test(f.type);
 
     res.set({
       'Content-Type':f.type||'application/octet-stream',
       'Content-Length':buf.length,
       'Content-Disposition':(inline?'inline':'attachment')+'; filename="'+safe+'"',
       'X-Content-Type-Options':'nosniff',
-      'Cache-Control':'private, max-age=3600'
+      'Cache-Control':'private, max-age=31536000, immutable'
     });
 
     res.send(buf);
@@ -441,6 +454,12 @@ self.addEventListener('notificationclick',e=>{
 });
 `));
 
+function newRecovery(U){
+  const c=crypto.randomBytes(6).toString('hex').toUpperCase();
+  U.rec=bcrypt.hashSync(c,10);
+  return c.match(/.{4}/g).join('-');
+}
+
 io.on('connection',s=>{
   const enter=k=>{
     s.u=k;
@@ -460,12 +479,17 @@ io.on('connection',s=>{
   });
 
   // Register
-  s.on('register',({u,p}={},cb)=>{
+  s.on('register',({u,p,email}={},cb)=>{
     u=String(u||'').trim();
     p=String(p||'');
 
     if(!/^\w{3,20}$/.test(u)||p.length<6){
       return cb?.({err:'Username: 3-20 letters/numbers. Password: 6+ characters.'});
+    }
+
+    email=String(email||'').trim().slice(0,100);
+    if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+      return cb?.({err:'That email does not look right.'});
     }
 
     if(findByName(u).length){
@@ -477,8 +501,10 @@ io.on('connection',s=>{
     while(db.users[key])key=u.toLowerCase()+'-'+crypto.randomBytes(3).toString('hex');
 
     const r=db.users[key]=newUser(u,p);
+    if(email)r.email=email;
+    const recovery=newRecovery(r);
     save();
-    cb?.({token:r.token});
+    cb?.({token:r.token,recovery});
     enter(key);
   });
 
@@ -562,6 +588,49 @@ io.on('connection',s=>{
     if(!details)return cb?.({err:'User not found.'});
 
     cb?.({ok:true,profile:details});
+  });
+
+  // Forgot password: recovery code (only its hash is saved)
+  s.on('reset',({u,code,p}={},cb)=>{
+    p=String(p||'');
+    if(p.length<6)return cb?.({err:'Password: 6+ characters.'});
+    code=String(code||'').replace(/[^0-9a-f]/gi,'').toUpperCase();
+    const k=findByName(u).find(x=>db.users[x].rec&&bcrypt.compareSync(code,db.users[x].rec));
+    if(!k)return cb?.({err:'Wrong username or recovery code.'});
+    const U=db.users[k];
+    U.hash=bcrypt.hashSync(p,10);
+    U.token=crypto.randomBytes(24).toString('hex');
+    const recovery=newRecovery(U);
+    save();
+    cb?.({ok:'Password changed.',recovery});
+  });
+  s.on('new-recovery',(p,cb)=>{
+    const U=db.users[s.u];
+    if(!U)return cb?.({err:'Please log in again.'});
+    if(!bcrypt.compareSync(String(p||''),U.hash))return cb?.({err:'Wrong password.'});
+    const recovery=newRecovery(U);
+    save();
+    cb?.({recovery});
+  });
+
+  // Profile music
+  const songList=k=>(db.users[k]?.songs||[]).map(x=>({id:x.id,name:x.name,url:'/attachment/'+x.id}));
+  s.on('songs',(k,cb)=>cb?.(s.u?songList(String(k)):[]));
+  s.on('song-add',(id,cb)=>{
+    if(!s.u)return cb?.({err:'Please log in again.'});
+    const f=db.files[String(id)],U=db.users[s.u];
+    if(!f||f.owner!==s.u||!/^audio\//.test(f.type))return cb?.({err:'Choose an audio file.'});
+    if((U.songs||[]).length>=10)return cb?.({err:'Maximum 10 songs.'});
+    U.songs=[...(U.songs||[]),{id:String(id),name:String(f.name).replace(/\.\w+$/,'')}];
+    save();
+    cb?.({ok:true});
+  });
+  s.on('song-del',(id,cb)=>{
+    if(!s.u)return;
+    const U=db.users[s.u];
+    U.songs=(U.songs||[]).filter(x=>x.id!==id);
+    save();
+    cb?.({ok:true});
   });
 
   // Friends
