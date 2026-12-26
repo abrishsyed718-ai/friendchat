@@ -387,6 +387,7 @@ function callMessage(room,text){
 // ---- Push notifications ----
 const https=require('https');
 const pushText=new Map();
+const ytCache=new Map();
 const pushHost=e=>{
   try{
     const u=new URL(e);
@@ -613,8 +614,127 @@ io.on('connection',s=>{
     cb?.({recovery});
   });
 
+  // Mentions, soundboard and listening together
+  s.on('members',(room,cb)=>{
+    const a=s.u&&aud(room,s.u);
+    cb?.(a?{me:db.users[s.u].name,names:a.map(k=>db.users[k].name)}:null);
+  });
+  let lastFx=0;
+  s.on('fx',({room,type,name,url,tone,time}={})=>{
+    const a=s.u&&aud(room,s.u);
+    if(!a||Date.now()-lastFx<1000||!['sound','music'].includes(type))return;
+    url=String(url||'');
+    if(url&&!/^(\/attachment\/[a-f0-9]+$|https:\/\/api\.audius\.co\/)/.test(url))return;
+    lastFx=Date.now();
+    const x={room,type,url,tone:String(tone||''),time:Number(time)||0,name:String(name||'').slice(0,80),from:db.users[s.u].name};
+    a.filter(k=>k!==s.u).forEach(k=>io.to('u:'+k).emit('fx',x));
+  });
+
   // Profile music
-  const songList=k=>(db.users[k]?.songs||[]).map(x=>({id:x.id,name:x.name,url:'/attachment/'+x.id}));
+  const songList=k=>(db.users[k]?.songs||[]).map(x=>({id:x.id,name:x.name,url:x.id.startsWith('au:')
+    ?'https://api.audius.co/v1/tracks/'+encodeURIComponent(x.id.slice(3))+'/stream?app_name=FriendChat'
+    :'/attachment/'+x.id}));
+  s.on('song-online',({id,name}={},cb)=>{
+    const U=db.users[s.u];
+    if(!U)return cb?.({err:'Please log in again.'});
+    id=String(id||'');
+    if(!/^\w{1,20}$/.test(id))return cb?.({err:'Bad song.'});
+    if((U.songs||[]).length>=10)return cb?.({err:'Maximum 10 songs.'});
+    U.songs=[...(U.songs||[]).filter(x=>x.id!=='au:'+id),{id:'au:'+id,name:String(name||'Song').slice(0,80)}];
+    save();
+    cb?.({ok:true});
+  });
+
+  // YouTube search (needs YT_KEY). Results are cached to save the daily limit
+  s.on('ytsearch',(q,cb)=>{
+    if(!s.u)return cb?.({err:'Please log in again.'});
+    if(!process.env.YT_KEY)return cb?.({err:'YouTube search is not set up. Add YT_KEY on the server.'});
+    q=String(q||'').trim().toLowerCase().slice(0,80);
+    if(!q)return;
+    if(ytCache.has(q))return cb?.({list:ytCache.get(q)});
+    const url='https://www.googleapis.com/youtube/v3/search?'+new URLSearchParams({part:'snippet',type:'video',videoEmbeddable:'true',maxResults:'10',q,key:process.env.YT_KEY});
+    https.get(url,res=>{
+      let body='';
+      res.on('data',d=>body+=d);
+      res.on('end',()=>{
+        try{
+          if(res.statusCode!==200)throw Error('status '+res.statusCode);
+          const list=JSON.parse(body).items.map(x=>({id:x.id.videoId,title:x.snippet.title,by:x.snippet.channelTitle}));
+          ytCache.set(q,list);
+          if(ytCache.size>200)ytCache.delete(ytCache.keys().next().value);
+          cb?.({list});
+        }catch(e){console.log('YouTube search failed:',e.message);cb?.({err:'Search failed. The daily limit may be used up.'})}
+      });
+    }).on('error',()=>cb?.({err:'Search failed.'}));
+  });
+
+  // Custom emojis, shared by everyone on this site
+  s.on('emojis',cb=>cb?.(s.u?db.emojis||{}:{}));
+  s.on('emoji-add',({name,id}={},cb)=>{
+    const f=db.files[String(id)];
+    name=String(name||'').toLowerCase();
+    if(!s.u||!f||f.owner!==s.u||!/^image\/(png|jpe?g|gif|webp)$/.test(f.type))return cb?.({err:'Choose a PNG, JPG, GIF or WebP image.'});
+    if(!/^\w{2,20}$/.test(name))return cb?.({err:'Name: 2-20 letters, numbers or _.'});
+    const E=db.emojis=db.emojis||{};
+    if(Object.hasOwn(E,name))return cb?.({err:'That name is taken.'});
+    if(Object.keys(E).length>=100)return cb?.({err:'Emoji list is full.'});
+    E[name]='/attachment/'+id;
+    save();
+    io.emit('emojis-changed');
+    cb?.({ok:true});
+  });
+
+  // Screen share pointer
+  let lastPoint=0;
+  s.on('point',({room,sid,ratio,x,y}={})=>{
+    const a=s.u&&aud(room,s.u);
+    if(!a||Date.now()-lastPoint<200)return;
+    lastPoint=Date.now();
+    const d={sid:String(sid||''),ratio:Number(ratio)||0,x:Number(x)||0,y:Number(y)||0,from:db.users[s.u].name};
+    a.filter(k=>k!==s.u).forEach(k=>io.to('u:'+k).emit('point',d));
+  });
+
+  // Owner tools: announcement and ownership transfer
+  s.on('announce',({sid,text}={},cb)=>{
+    const sv=db.servers[sid];
+    text=String(text||'').trim().slice(0,500);
+    if(!sv||sv.owner!==s.u||!text||!sv.channels[0])return cb?.({err:'Could not send.'});
+    const room='c:'+sid+':'+sv.channels[0].id,name=db.users[s.u].name;
+    const m={id:crypto.randomBytes(8).toString('hex'),k:s.u,user:name,text:'📢 @everyone '+text,attachments:[],t:Date.now()};
+    const L=db.msgs[room]=db.msgs[room]||[];
+    L.push(m);
+    if(L.length>300)L.shift();
+    save();
+    sv.members.forEach(k=>{io.to('u:'+k).emit('msg',{room,m});if(k!==s.u)notify(k,name+': '+m.text.slice(0,100))});
+    cb?.({ok:'Announcement sent.'});
+  });
+  s.on('transfer',({sid,name}={},cb)=>{
+    const sv=db.servers[sid];
+    if(!sv||sv.owner!==s.u)return cb?.({err:'Only the owner can do this.'});
+    const k=findByName(name).find(x=>x!==s.u&&sv.members.includes(x));
+    if(!k)return cb?.({err:'That member was not found.'});
+    sv.owner=k;
+    save();
+    sv.members.forEach(push);
+    cb?.({ok:'Ownership given to '+db.users[k].name+'.'});
+  });
+
+  // Public servers: the owner chooses, others can search
+  s.on('spublic',(sid,cb)=>{
+    const sv=db.servers[sid];
+    if(!sv||sv.owner!==s.u)return cb?.({err:'Only the server owner can change this.'});
+    sv.public=!sv.public;
+    save();
+    cb?.({ok:sv.public?'This server is now PUBLIC. Anyone can find and join it.':'This server is now PRIVATE (invite code only).'});
+  });
+  s.on('discover',(q,cb)=>{
+    if(!s.u)return cb?.([]);
+    q=String(q||'').trim().toLowerCase();
+    cb?.(Object.values(db.servers).filter(x=>x.public&&String(x.name).toLowerCase().includes(q)).slice(0,30)
+      .map(x=>({name:x.name,count:x.members.length,invite:x.invite})));
+  });
+  s.on('my-owned',cb=>cb?.(Object.entries(db.servers).filter(([,x])=>x.owner===s.u).map(([id,x])=>({id,name:x.name,public:!!x.public}))));
+
   s.on('songs',(k,cb)=>cb?.(s.u?songList(String(k)):[]));
   s.on('song-add',(id,cb)=>{
     if(!s.u)return cb?.({err:'Please log in again.'});
