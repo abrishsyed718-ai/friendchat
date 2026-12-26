@@ -276,6 +276,8 @@ button:active,.item:active,.ic:active,.rx span:active{transform:scale(.95)}
 .dlg .srow button{padding:10px;text-align:left}
 #player{flex-wrap:wrap;justify-content:center}
 
+.dlg{max-height:90vh;overflow:auto}
+
 /* PHONE ONLY */
 #mback{display:none}
 @media (max-width:700px), (max-height:500px) and (pointer:coarse){
@@ -329,7 +331,6 @@ button:active,.item:active,.ic:active,.rx span:active{transform:scale(.95)}
   <div class="ic" id="home" title="Home" onclick="goHome()">🏠</div>
   <div id="svs" style="display:contents"></div>
   <div class="ic add" title="Create or join a server" onclick="addSrv()">＋</div>
-  <div class="ic" title="Music" onclick="openMusic()">🎵</div>
  </div>
  <div id="col">
   <div id="chead"></div>
@@ -577,7 +578,8 @@ function renderCol(){
    <button class="${cam?'on':''}" onclick="toggleCam()">📷</button>
    <button class="${scr?'on':''}" onclick="toggleScr()">🖥</button>
    <button class="x" onclick="leaveCall()">✖</button></div>`:'')+
-  `<div class="me" style="cursor:pointer" onclick="editProfile()">${av(S.me,true,S.key)}<b>${esc(S.me)}</b></div>
+  `<button onclick="openMusic()" class="alt" style="width:100%;margin:0 0 8px">🎵 Music</button>
+  <div class="me" style="cursor:pointer" onclick="editProfile()">${av(S.me,true,S.key)}<b>${esc(S.me)}</b></div>
    <button onclick="toggleSound()" class="alt" style="width:100%;margin-top:7px">${soundEnabled?'🔔 Sounds on':'🔕 Sounds off'}</button>
    <button onclick="logout()" style="width:100%;margin-top:8px;background:#da373c">Log Out</button>`;
 }
@@ -1448,7 +1450,7 @@ function openMusic(){
    const row=el('div','srow'),b=el('button','dlg-ok','▶ '+x.name);
    b.onclick=()=>playSong(list,i);row.append(b);host.append(row);
   });
-  if(!list.length)host.append(el('p','mut','No songs yet.'));
+  if(!list.length)host.append(el('p','mut','No songs found.'));
  };
  const load=()=>s.emit('songs',S.key,list=>rows(mine,list));
  const pick=el('button','dlg-no','📂 Play songs from this device');
@@ -1465,10 +1467,29 @@ function openMusic(){
  close.onclick=()=>bg.remove();
  bg.onclick=e=>{if(e.target===bg)bg.remove()};
  foot.append(close);
- box.append(el('h3','','🎵 Music'),el('h3','msub','Saved songs'),mine,edit,el('h3','msub','From this device'),dev,pick,foot);
+ const q=el('input','dlg-in'),found=el('div','plist');
+ q.placeholder='Search songs online (or paste an MP3 link)';
+ const go=el('button','dlg-ok msub','🔍 Search');
+ go.onclick=async()=>{
+  const text=q.value.trim();if(!text)return;
+  if(/^https:\/\//i.test(text)){const one=[{name:'Online link',url:text}];rows(found,one);playSong(one,0);return}
+  found.textContent='Searching...';
+  try{
+   const r=await fetch('https://api.audius.co/v1/tracks/search?app_name=FriendChat&query='+encodeURIComponent(text));
+   if(!r.ok)throw Error(r.status);
+   const list=((await r.json()).data||[]).slice(0,20).map(t=>({
+    name:t.title+' — '+(t.user?.name||'Unknown'),
+    url:'https://api.audius.co/v1/tracks/'+encodeURIComponent(t.id)+'/stream?app_name=FriendChat'
+   }));
+   rows(found,list);
+  }catch(e){found.textContent='Search failed. Try again later.'}
+ };
+ q.onkeydown=e=>{if(e.key==='Enter')go.click()};
+ box.append(el('h3','','🎵 Music'),el('h3','msub','Online'),q,go,found,el('h3','msub','Saved songs'),mine,edit,el('h3','msub','From this device'),dev,pick,foot);
  bg.append(box);document.body.append(bg);
- load();rows(dev,local);
+ load();rows(dev,local);q.focus();
 }
+$('song').onerror=()=>{if($('song').getAttribute('src'))$('sname').textContent='This song cannot be played'};
 function drawSongs(k,edit){
  const host=$('modal').querySelector(edit?'#newBio':'.profile-actions');
  if(!host)return;
