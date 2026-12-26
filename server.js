@@ -416,7 +416,7 @@ function appIcons(){
     const b=fs.readFileSync(path.join(__dirname,'public','logo.png'));
     const w=b.readUInt32BE(16),h=b.readUInt32BE(20);
     if(b.toString('ascii',1,4)==='PNG'&&w===h&&w>=192){
-      return [{src:'/logo.png?v=3',sizes:w+'x'+h,type:'image/png',purpose:'any'}];
+      return [{src:'/logo.png?v=4',sizes:w+'x'+h,type:'image/png',purpose:'any'}];
     }
     console.log('App icon: logo must be a square PNG, at least 192x192. Found '+w+'x'+h);
   }catch(e){console.log('App icon: public/logo.png not found')}
