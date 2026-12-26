@@ -371,6 +371,61 @@ function callMessage(room,text){
   members.forEach(k=>io.to('u:'+k).emit('msg',{room,m}));
 }
 
+// ---- Push notifications ----
+const https=require('https');
+const pushText=new Map();
+const pushHost=e=>{
+  try{
+    const u=new URL(e);
+    return u.protocol==='https:'&&/(^|\.)(fcm\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/.test(u.hostname);
+  }catch{return false}
+};
+const vapid=()=>{
+  if(!db.vapid){
+    db.vapid=crypto.generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({format:'jwk'});
+    save();
+  }
+  const j=db.vapid;
+  const pub=Buffer.concat([Buffer.from([4]),Buffer.from(j.x,'base64url'),Buffer.from(j.y,'base64url')]).toString('base64url');
+  return {jwk:j,pub};
+};
+function notify(k,text){
+  const U=db.users[k];
+  (U?.push||[]).forEach(endpoint=>{
+    const {jwk,pub}=vapid();
+    const enc=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
+    const data=enc({typ:'JWT',alg:'ES256'})+'.'+enc({aud:new URL(endpoint).origin,exp:Math.floor(Date.now()/1000)+3600,sub:'mailto:admin@example.com'});
+    const sig=crypto.sign('sha256',Buffer.from(data),{key:crypto.createPrivateKey({key:jwk,format:'jwk'}),dsaEncoding:'ieee-p1363'}).toString('base64url');
+    pushText.set(endpoint,text);
+    const req=https.request(endpoint,{method:'POST',headers:{Authorization:'vapid t='+data+'.'+sig+', k='+pub,TTL:'86400',Urgency:'high','Content-Length':0}},res=>{
+      res.resume();
+      if(res.statusCode===404||res.statusCode===410){U.push=U.push.filter(x=>x!==endpoint);save()}
+      else if(res.statusCode>=300)console.log('Push failed:',res.statusCode);
+    });
+    req.on('error',e=>console.log('Push error:',e.message));
+    req.end();
+  });
+}
+app.get('/push-key',(req,res)=>res.send(vapid().pub));
+app.get('/push-msg',(req,res)=>res.send(pushText.get(String(req.query.e))||'You have a new message'));
+app.get('/manifest.json',(req,res)=>res.json({name:'FriendChat',short_name:'FriendChat',start_url:'/',display:'standalone',background_color:'#313338',theme_color:'#1e1f22'}));
+app.get('/sw.js',(req,res)=>res.type('application/javascript').send(`
+self.addEventListener('push',e=>e.waitUntil((async()=>{
+  const open=await clients.matchAll({type:'window'});
+  if(open.some(c=>c.focused))return;
+  let text='You have a new message';
+  try{
+    const sub=await self.registration.pushManager.getSubscription();
+    text=await (await fetch('/push-msg?e='+encodeURIComponent(sub.endpoint))).text();
+  }catch(x){}
+  await self.registration.showNotification('FriendChat',{body:text,tag:'chat',renotify:true});
+})()));
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();
+  e.waitUntil(clients.matchAll({type:'window'}).then(l=>l[0]?l[0].focus():clients.openWindow('/')));
+});
+`));
+
 io.on('connection',s=>{
   const enter=k=>{
     s.u=k;
@@ -668,7 +723,7 @@ io.on('connection',s=>{
   });
 
   // Send message
-  s.on('msg',({room,text,gif,attachments}={})=>{
+  s.on('msg',({room,text,gif,attachments,reply,poll}={})=>{
     if(!s.u)return;
 
     const a=aud(room,s.u);
@@ -693,7 +748,11 @@ io.on('connection',s=>{
       })
       :[];
 
-    if(!text.trim()&&!gif&&!attachments.length)return;
+    const pq=String(poll?.q||'').trim().slice(0,200);
+    const po=Array.isArray(poll?.options)?poll.options.map(x=>String(x||'').trim().slice(0,80)).filter(Boolean).slice(0,10):[];
+    const pl=pq&&po.length>1?{q:pq,options:po,votes:{}}:null;
+
+    if(!text.trim()&&!gif&&!attachments.length&&!pl)return;
 
     const m={
       id:rid(),
@@ -704,13 +763,54 @@ io.on('connection',s=>{
       attachments,
       t:Date.now()
     };
+    if(pl)m.poll=pl;
 
     const L=db.msgs[room]=db.msgs[room]||[];
+    const q=reply&&L.find(x=>x.id===reply&&!x.system);
+    if(q)m.reply={id:q.id,user:q.user,text:String(q.text||(q.poll?'📊 '+q.poll.q:q.gif?'GIF':'Attachment')).slice(0,100)};
     L.push(m);
     if(L.length>300)L.shift();
 
     save();
     a.forEach(k=>io.to('u:'+k).emit('msg',{room,m}));
+    a.filter(k=>k!==s.u).forEach(k=>notify(k,m.user+': '+String(m.text||(m.poll?'📊 '+m.poll.q:m.gif?'GIF':'Attachment')).slice(0,100)));
+  });
+
+  // Save this device for notifications
+  s.on('push-sub',endpoint=>{
+    if(!s.u||!pushHost(endpoint))return;
+    Object.values(db.users).forEach(u=>{if(u.push)u.push=u.push.filter(x=>x!==endpoint)});
+    const U=db.users[s.u];
+    U.push=[...(U.push||[]),endpoint].slice(-5);
+    save();
+  });
+
+  // Vote on a poll (tap the same option again to remove the vote)
+  s.on('vote',({room,id,i}={})=>{
+    if(!s.u)return;
+    const a=aud(room,s.u);
+    if(!a)return;
+    const m=(db.msgs[room]||[]).find(x=>x.id===id&&x.poll);
+    if(!m||!Number.isInteger(i)||i<0||i>=m.poll.options.length)return;
+    if(m.poll.votes[s.u]===i)delete m.poll.votes[s.u];
+    else m.poll.votes[s.u]=i;
+    save();
+    a.forEach(k=>io.to('u:'+k).emit('mpoll',{room,id,poll:m.poll}));
+  });
+
+  // Add or remove a reaction
+  s.on('react',({room,id,emoji}={})=>{
+    if(!s.u)return;
+    const a=aud(room,s.u);
+    if(!a||!['👍','❤️','😂','😮','😢','🔥'].includes(emoji))return;
+    const m=(db.msgs[room]||[]).find(x=>x.id===id&&!x.system);
+    if(!m)return;
+    const R=m.reactions=m.reactions||{};
+    const list=R[emoji]||[];
+    R[emoji]=list.includes(s.u)?list.filter(k=>k!==s.u):[...list,s.u];
+    if(!R[emoji].length)delete R[emoji];
+    save();
+    a.forEach(k=>io.to('u:'+k).emit('mreact',{room,id,reactions:R}));
   });
 
   // Profile picture and banner
