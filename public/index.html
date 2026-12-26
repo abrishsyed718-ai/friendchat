@@ -240,6 +240,33 @@ h5 span{cursor:pointer;font-size:16px}
 .poll button.me{border-color:#5865f2}
 .plist{max-height:40vh;overflow:auto}
 
+#login .reg{display:none}
+#login.signup .reg{display:block}
+#login.signup .lg{display:none}
+#login .fg{display:none}
+#login.forgot .fg,#login.forgot .fg2{display:block}
+#login.forgot .lg,#login.forgot #em{display:none}
+#player{display:none;position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:900;align-items:center;gap:8px;background:#111214;padding:6px 10px;border-radius:8px;max-width:96vw;box-sizing:border-box}
+#sname{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+#song{height:32px;width:220px;min-width:0}
+#player button{width:auto;margin:0;padding:4px 10px}
+.srow{display:flex;gap:6px;margin-bottom:6px}
+.srow button:first-child{flex:1;text-align:left}
+
+/* Animations */
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes slide{from{opacity:.3;transform:translateX(40px)}to{opacity:1;transform:none}}
+.m,.call-system,#login{animation:rise .18s ease-out}
+.dlg,#amenu,.rx span{animation:pop .15s ease-out}
+.dlg-bg{animation:fade .15s}
+button,.item,.ic,.rx span{transition:background-color .15s,border-radius .2s,transform .1s,filter .15s}
+button:hover{filter:brightness(1.1)}
+button:active,.item:active,.ic:active,.rx span:active{transform:scale(.95)}
+@media (max-width:700px){body.m-open #main{animation:slide .18s ease-out}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
 /* PHONE ONLY */
 #mback{display:none}
 @media (max-width:700px), (max-height:500px) and (pointer:coarse){
@@ -275,9 +302,17 @@ h5 span{cursor:pointer;font-size:16px}
 <h2>FriendChat</h2>
 <input id="u" placeholder="Username">
 <input id="p" type="password" placeholder="Password">
+<input id="code" class="fg" autocomplete="off" placeholder="Recovery code">
+<input id="p2" class="reg fg2" type="password" placeholder="Type password again">
+<input id="em" class="reg" type="email" placeholder="Email (optional)">
 <div id="err"></div>
-<button onclick="auth('login')">Log in</button>
-<button class="alt" onclick="auth('register')">Create account</button>
+<button class="lg" onclick="auth('login')">Log in</button>
+<button class="lg alt" onclick="location.hash='register'">Create account</button>
+<button class="reg" onclick="signup()">Create my account</button>
+<button class="reg alt" onclick="location.hash=''">Back to log in</button>
+<button class="lg alt" onclick="location.hash='forgot'">Forgot password?</button>
+<button class="fg" onclick="resetPass()">Change password</button>
+<button class="fg alt" onclick="location.hash=''">Back to log in</button>
 </div>
 
 <div id="app">
@@ -437,10 +472,13 @@ function canMod(){const sv=view.t==='ch'&&curSrv();return !!sv&&(sv.owner===S.ke
 function auth(k){
  unlockAudio();
  $('err').textContent='Connecting...';
- s.emit(k,{u:$('u').value,p:$('p').value},r=>{
+ s.emit(k,{u:$('u').value,p:$('p').value,email:$('em').value},r=>{
   if(!r){$('err').textContent='No response from server.';return}
   if(r.err){$('err').textContent=r.err;return}
   localStorage.tok=r.token;
+  if(r.recovery)showRecovery(r.recovery);
+  history.replaceState(null,'',location.pathname);showPage();
+  ['p','p2','em'].forEach(x=>$(x).value='');
   s.emit('resume',r.token,res=>{
    if(res&&res.err){$('err').textContent=res.err;localStorage.removeItem('tok')}
   });
@@ -732,7 +770,7 @@ function add(m){
  body.append(h,t);
  const x=document.createElement('div');x.className='t';x.textContent=m.text||'';body.append(x);
  if(m.edited){const e=document.createElement('small');e.textContent=' (edited)';x.append(e)}
- if(m.gif){const i=document.createElement('img');i.src=m.gif;body.append(i)}
+ if(m.gif){const i=document.createElement('img');i.decoding='async';i.src=m.gif;body.append(i)}
  (m.attachments||[]).forEach(f=>{
   const url=f.url||('/attachment/'+encodeURIComponent(f.id));
   if(/^image\/(png|jpeg|gif|webp)$/i.test(f.type||'')){
@@ -1261,7 +1299,7 @@ function logout(){
 </script>
 <script>
 // Discord-style pop-ups
-function ask(msg,{title='Confirm',input,ok='OK',cancel='Cancel',danger}={}){
+function ask(msg,{title='Confirm',input,ok='OK',cancel='Cancel',danger,secret}={}){
  return new Promise(done=>{
   const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e};
   const bg=el('div','dlg-bg'),box=el('div','dlg'),foot=el('div','dlg-foot');
@@ -1269,7 +1307,7 @@ function ask(msg,{title='Confirm',input,ok='OK',cancel='Cancel',danger}={}){
   const close=v=>{bg.remove();done(v)};
   const yes=()=>close(field?field.value:true);
   box.append(el('h3','',title),el('p','',msg));
-  if(field){field.value=input;box.append(field)}
+  if(field){if(secret)field.type='password';field.value=input;box.append(field)}
   if(cancel){const c=el('button','dlg-no',cancel);c.onclick=()=>close(field?null:false);foot.append(c)}
   const b=el('button',danger?'dlg-del':'dlg-ok',ok);b.onclick=yes;foot.append(b);
   box.append(foot);bg.append(box);
@@ -1333,6 +1371,92 @@ function newPoll(){
  foot.append(no,ok);box.append(el('h3','','Create a poll'),q,list,more,foot);
  bg.append(box);document.body.append(bg);q.focus();
 }
+</script>
+<div id="player"><span id="sname"></span><audio id="song" controls></audio><button onclick="stopSong()">✕</button></div>
+<input type="file" id="songFile" accept="audio/*" hidden>
+<script>
+// Separate create-account page (address ends with #register)
+function showPage(){
+ const h=location.hash;
+ $('login').classList.toggle('signup',h==='#register');
+ $('login').classList.toggle('forgot',h==='#forgot');
+ $('login').querySelector('h2').textContent=h==='#register'?'Create account':h==='#forgot'?'Reset password':'FriendChat';
+ $('err').textContent='';
+}
+function resetPass(){
+ if($('p').value!==$('p2').value){$('err').textContent='The two passwords do not match.';return}
+ s.emit('reset',{u:$('u').value,code:$('code').value,p:$('p').value},r=>{
+  if(r.err){$('err').textContent=r.err;return}
+  ['p','p2','code'].forEach(x=>$(x).value='');
+  location.hash='';showRecovery(r.recovery);
+ });
+}
+function showRecovery(code){
+ ask('Save this recovery code now (screenshot or write it down). You need it if you forget your password. It is shown only once.',{title:'Your recovery code',input:code,ok:'I saved it',cancel:null});
+}
+async function makeRecovery(){
+ const p=await ask('Type your password. Your old recovery code will stop working.',{title:'New recovery code',input:'',ok:'Create',secret:true});
+ if(p)s.emit('new-recovery',p,r=>r.err?say(r.err):showRecovery(r.recovery));
+}
+addEventListener('hashchange',showPage);showPage();
+function signup(){
+ if($('p').value!==$('p2').value){$('err').textContent='The two passwords do not match.';return}
+ auth('register');
+}
+
+// Profile music
+let queue=[],at=0;
+function playSong(list,i){
+ queue=list;at=i;
+ $('song').src=list[i].url;$('sname').textContent='🎵 '+list[i].name;
+ $('player').style.display='flex';$('song').play().catch(()=>{});
+}
+function stopSong(){$('song').pause();$('player').style.display='none'}
+$('song').onended=()=>playSong(queue,(at+1)%queue.length);
+function drawSongs(k,edit){
+ const host=$('modal').querySelector(edit?'#newBio':'.profile-actions');
+ if(!host)return;
+ const box=document.createElement('div');box.className='songs';
+ if(edit)host.parentNode.querySelector('h5').before(box);else host.before(box);
+ const load=()=>s.emit('songs',k,list=>{
+  box.textContent='';
+  const h=document.createElement('h5');h.textContent='PROFILE MUSIC';box.append(h);
+  list.forEach((x,i)=>{
+   const row=document.createElement('div');row.className='srow';
+   const play=document.createElement('button');play.textContent='▶ '+x.name;play.onclick=()=>playSong(list,i);row.append(play);
+   if(edit){
+    const del=document.createElement('button');del.textContent='🗑';del.onclick=()=>s.emit('song-del',x.id,load);row.append(del);
+   }
+   box.append(row);
+  });
+  if(edit){
+   const add=document.createElement('button');add.textContent='+ Add song (MP3, max 8 MB)';
+   add.onclick=()=>{
+    const f=$('songFile');f.value='';
+    f.onchange=async()=>{
+     const file=f.files[0];if(!file)return;
+     if(!file.type.startsWith('audio/'))return say('Choose an audio file, like MP3.');
+     if(file.size>8*1024*1024)return say('Song is too big. Maximum 8 MB.');
+     add.textContent='Uploading...';
+     try{const up=await uploadChatFile(file);s.emit('song-add',up.id,r=>{if(r.err)say(r.err);load()})}
+     catch(e){say('Upload failed: '+e.message);load()}
+    };
+    f.click();
+   };
+   box.append(add);
+  }else if(!list.length)box.remove();
+ });
+ load();
+}
+const baseProfile=profile,baseEdit=editProfile;
+profile=k=>{baseProfile(k);drawSongs(k,false)};
+editProfile=()=>{
+ baseEdit();drawSongs(S.key,true);
+ const bio=$('modal').querySelector('#newBio');if(!bio)return;
+ const box=document.createElement('div');
+ box.innerHTML='<h5>RECOVERY CODE (for forgot password)</h5><button onclick="makeRecovery()">Get a new recovery code</button>';
+ bio.parentNode.append(box);
+};
 </script>
 </body>
 </html>
