@@ -631,16 +631,16 @@ io.on('connection',s=>{
   });
 
   // Profile music
-  const songList=k=>(db.users[k]?.songs||[]).map(x=>({id:x.id,name:x.name,url:x.id.startsWith('au:')
+  const songList=k=>(db.users[k]?.songs||[]).map(x=>({id:x.id,name:x.name,url:x.id.startsWith('yt:')?x.id:x.id.startsWith('au:')
     ?'https://api.audius.co/v1/tracks/'+encodeURIComponent(x.id.slice(3))+'/stream?app_name=FriendChat'
     :'/attachment/'+x.id}));
   s.on('song-online',({id,name}={},cb)=>{
     const U=db.users[s.u];
     if(!U)return cb?.({err:'Please log in again.'});
     id=String(id||'');
-    if(!/^\w{1,20}$/.test(id))return cb?.({err:'Bad song.'});
+    if(!/^[\w-]{11}$/.test(id))return cb?.({err:'Bad song.'});
     if((U.songs||[]).length>=10)return cb?.({err:'Maximum 10 songs.'});
-    U.songs=[...(U.songs||[]).filter(x=>x.id!=='au:'+id),{id:'au:'+id,name:String(name||'Song').slice(0,80)}];
+    U.songs=[...(U.songs||[]).filter(x=>x.id!=='yt:'+id),{id:'yt:'+id,name:String(name||'Song').slice(0,80)}];
     save();
     cb?.({ok:true});
   });
