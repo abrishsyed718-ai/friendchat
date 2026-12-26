@@ -266,6 +266,8 @@ h5 span{cursor:pointer;font-size:16px}
 }
 </style>
 <link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#1e1f22">
 </head>
 <body>
 
@@ -1283,6 +1285,9 @@ function say(msg){ask(msg,{title:'FriendChat',cancel:null})}
 </script>
 <div id="amenu"><button>📁 Add file</button><button>📊 Add poll</button></div>
 <script>
+// Make the site installable
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(console.error);
+
 // Paperclip menu and polls
 const amenu=$('amenu');
 function attachMenu(){amenu.style.display=amenu.style.display==='block'?'none':'block'}
