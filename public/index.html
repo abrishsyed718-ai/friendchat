@@ -1574,7 +1574,7 @@ editProfile=()=>{
 const THEMES={Default:null,Midnight:['#000000','#0b0b0d','#111114','#5865f2'],Purple:['#1e1530','#251a3b','#2e2149','#9b59f6'],Ocean:['#0b1e2d','#10283b','#15334a','#1ca7ec'],Forest:['#102018','#162b20','#1c3628','#3ba55d'],Red:['#220f12','#2d1418','#38191e','#ed4245']};
 const stored=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v?localStorage.setItem(k,v):localStorage.removeItem(k);return true}catch(e){return null}};
 function applyTheme(){
- const t=THEMES[stored('theme')],w=stored('wall');
+ const t=THEMES[stored('theme')],w=(cur&&stored('wall_'+cur))||stored('wall');
  let css='';
  if(t)css+=`body,#main{background:${t[2]}}#rail{background:${t[0]}}#col,#mem,.dlg{background:${t[1]}}#top,#mback{background:${t[2]}}.item.on,.item:hover{background:${t[0]}}.dlg-ok,#home,.rx span.me{background:${t[3]}}`;
  if(w)css+=`#main{background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,.55)),url("${w}") center/cover}#top{background:transparent}`;
@@ -1995,6 +1995,37 @@ function openStickers(){
  a.onclick=()=>file.click();b.onclick=()=>efile.click();
  p.add(mk('h3','msub','Stickers (tap to send)'),stick,a,mk('h3','msub','Emojis (tap to use)'),emo,b);drawS();drawE();
 }
+</script>
+<script>
+// Wallpaper for one chat, chosen from the profile bar
+function chatWallpaper(){
+ const room=cur;
+ if(!room)return say('Open a chat first.');
+ const file=document.createElement('input');file.type='file';file.accept='image/*';
+ file.onchange=()=>{
+  const img=new Image();
+  img.onload=()=>{
+   const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement('canvas');
+   c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+   URL.revokeObjectURL(img.src);
+   if(stored('wall_'+room,c.toDataURL('image/jpeg',.7)))applyTheme();else say('Not enough space. Remove another chat wallpaper first.');
+  };
+  img.src=URL.createObjectURL(file.files[0]);
+ };
+ file.click();
+}
+function addWallButtons(){
+ document.querySelectorAll('.profile-panel,.profile-actions').forEach(host=>{
+  if(host.querySelector('.wallbtn'))return;
+  const set=mk('button','alt wallbtn','🖼 Chat wallpaper'),del=mk('button','alt','Remove wallpaper');
+  set.onclick=chatWallpaper;
+  del.onclick=()=>{stored('wall_'+cur,'');applyTheme()};
+  host.append(set,del);
+ });
+}
+['mem','modal'].forEach(x=>new MutationObserver(addWallButtons).observe($(x),{childList:true,subtree:true}));
+let wallRoom='';
+new MutationObserver(()=>{if(cur!==wallRoom){wallRoom=cur;applyTheme()}}).observe($('main'),{childList:true,subtree:true});
 </script>
 </body>
 </html>
