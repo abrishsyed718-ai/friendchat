@@ -1048,7 +1048,7 @@ function tile(st,pid,label,local){
 }
 function untile(id){const t=tiles[id];if(t){t.d.remove();delete tiles[id]}}
 const localStreams=()=>[mic,cam,scr].filter(Boolean);
-function mk(id,user){
+function mkPeer(id,user){
  const pc=new RTCPeerConnection({iceServers:ICE});
  const p={pc,user,polite:s.id>id,making:false,ignore:false};peers[id]=p;
  localStreams().forEach(st=>st.getTracks().forEach(t=>pc.addTrack(t,st)));
@@ -1093,11 +1093,11 @@ s.on('call-incoming',({room,user})=>{
  showIncomingCall(user,room);
 });
 
-s.on('call-peers',l=>l.forEach(p=>mk(p.id,p.user)));
+s.on('call-peers',l=>l.forEach(p=>mkPeer(p.id,p.user)));
 s.on('signal',async({from,user,data})=>{
  if(!inCall)return;
  if(data.rm){untile(data.rm);return}
- const p=peers[from]||mk(from,user);
+ const p=peers[from]||mkPeer(from,user);
  try{
   if(data.d){
    const clash=data.d.type==='offer'&&(p.making||p.pc.signalingState!=='stable');
