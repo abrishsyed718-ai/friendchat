@@ -2095,5 +2095,28 @@ function openMenu(){
 const basePlaySong=playSong;
 playSong=(list,i)=>list[i].url.startsWith('yt:')?playYoutube(list[i].url.slice(3)):basePlaySong(list,i);
 </script>
+<script>
+// Make web links in messages clickable
+function linkify(){
+ document.querySelectorAll('#msgs .m .t').forEach(box=>{
+  const walk=document.createTreeWalker(box,NodeFilter.SHOW_TEXT),nodes=[];
+  while(walk.nextNode()){const n=walk.currentNode;if(/https?:\/\/|www\./i.test(n.data)&&!n.parentElement.closest('a'))nodes.push(n)}
+  nodes.forEach(n=>{
+   const f=document.createDocumentFragment();
+   n.data.split(/((?:https?:\/\/|www\.)[^\s<>"]+)/i).forEach((part,i)=>{
+    if(i%2===0)return f.append(part);
+    const url=part.replace(/[.,!?;:)\]]+$/,''),a=document.createElement('a');
+    a.textContent=url;a.href=/^www\./i.test(url)?'https://'+url:url;
+    a.target='_blank';a.rel='noopener noreferrer';a.style.color='#4ea1ff';
+    a.onclick=e=>e.stopPropagation();
+    f.append(a,part.slice(url.length));
+   });
+   n.replaceWith(f);
+  });
+ });
+}
+new MutationObserver(linkify).observe($('msgs'),{childList:true,subtree:true});
+linkify();
+</script>
 </body>
 </html>
