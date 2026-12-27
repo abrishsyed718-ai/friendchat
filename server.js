@@ -15,6 +15,7 @@ try{
   });
 }catch(e){}
 
+process.env.YT_KEY='AIzaSyCOSA7fSwomGuODtxd-LRXGOr1mNnZ97-4';
 const app=express();
 const srv=http.createServer(app);
 const io=new Server(srv,{perMessageDeflate:{threshold:2048},maxHttpBufferSize:16e6});
@@ -670,7 +671,7 @@ io.on('connection',s=>{
           ytCache.set(q,list);
           if(ytCache.size>200)ytCache.delete(ytCache.keys().next().value);
           cb?.({list});
-        }catch(e){console.log('YouTube search failed:',e.message);cb?.({err:'Search failed: '+e.message.slice(0,150)})}
+        }catch(e){console.log('YouTube search failed:',e.message);cb?.({err:'Search failed: '+e.message.slice(0,150)+' (server key ends in '+process.env.YT_KEY.slice(-4)+')'})}
       });
     }).on('error',()=>cb?.({err:'Search failed.'}));
   });
