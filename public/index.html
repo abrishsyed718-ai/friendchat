@@ -436,7 +436,7 @@ function playTone(freq,duration=180,volume=.12){
   osc.frequency.value=freq;
   osc.type='sine';
   gain.gain.value=volume*appVol();
-  if(audioCtx.setSinkId&&pref('spk'))audioCtx.setSinkId(pref('spk')).catch(()=>{});
+  if(audioCtx.setSinkId)audioCtx.setSinkId(pref('spk2')||pref('spk')).catch(()=>{});
 
   osc.connect(gain);
   gain.connect(audioCtx.destination);
@@ -1578,7 +1578,22 @@ function applyTheme(){
  if(t)css+=`body,#main{background:${t[2]}}#rail{background:${t[0]}}#col,#mem,.dlg{background:${t[1]}}#top,#mback{background:${t[2]}}.item.on,.item:hover{background:${t[0]}}.dlg-ok,#home,.rx span.me{background:${t[3]}}`;
  if(w)css+=`#main{background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,.55)),url("${w}") center/cover}#top{background:transparent}`;
  $('themeCss').textContent=css;
+ if(w)autoText(w);
 }
+// Pick dark or light text from the wallpaper brightness
+function autoText(w){
+ const img=new Image();img.crossOrigin='anonymous';
+ img.onload=()=>{
+  if(w!==((cur&&stored('wall_'+cur))||stored('wall')))return;
+  const c=document.createElement('canvas');c.width=c.height=32;
+  const g=c.getContext('2d');g.drawImage(img,0,0,32,32);
+  const d=g.getImageData(0,0,32,32).data;let sum=0;
+  for(let i=0;i<d.length;i+=4)sum+=.299*d[i]+.587*d[i+1]+.114*d[i+2];
+  if(sum/1024>140)$('themeCss').textContent+=`#main{background:linear-gradient(rgba(255,255,255,.65),rgba(255,255,255,.65)),url("${w}") center/cover}#top,#msgs,#msgs .m b,#msgs .m small,#typ{color:#111}`;
+ };
+ img.src=w;
+}
+const WALLS=[10,15,29,1015,1018,1043];
 function openTheme(){
  const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e};
  const bg=el('div','dlg-bg'),box=el('div','dlg'),list=el('div','themes'),foot=el('div','dlg-foot'),file=el('input','');
@@ -1599,7 +1614,15 @@ function openTheme(){
  };
  const wall=el('button','dlg-no','🖼 Choose wallpaper'),none=el('button','dlg-no','Remove wallpaper'),close=el('button','dlg-ok','Done');
  wall.onclick=()=>file.click();none.onclick=()=>{stored('wall','');applyTheme()};close.onclick=()=>bg.remove();
- foot.append(close);box.append(el('h3','','🎨 Theme'),list,wall,none,foot);
+ foot.append(close);const online=el('div','themes');
+ WALLS.forEach(id=>{
+  const i=el('img','');i.src=`https://picsum.photos/id/${id}/160/90`;i.alt='Wallpaper '+id;
+  i.style.cssText='width:96px;height:54px;border-radius:6px;cursor:pointer';
+  i.onerror=()=>i.remove();
+  i.onclick=()=>{stored('wall',`https://picsum.photos/id/${id}/1600/900`);applyTheme()};
+  online.append(i);
+ });
+ box.append(el('h3','','🎨 Theme'),list,el('h3','msub','Online wallpapers'),online,wall,none,foot);
  bg.append(box);document.body.append(bg);
 }
 applyTheme();
@@ -1659,7 +1682,7 @@ async function openVoice(){
   box.append(el('h3','msub',label),sel);
  };
  pick('Microphone','audioinput','mic');
- if('setSinkId' in HTMLMediaElement.prototype)pick('Speaker / headphones','audiooutput','spk');
+ if('setSinkId' in HTMLMediaElement.prototype){pick('Voice chat speaker','audiooutput','spk');pick('App sounds speaker (Default = same as voice)','audiooutput','spk2')}
  const slide=(label,key)=>{
   const r=el('input','dlg-in');r.type='range';r.min=0;r.max=1;r.step=.05;r.value=level(key);
   r.oninput=()=>{pref(key,r.value);applySound()};
@@ -1714,7 +1737,7 @@ $('t').addEventListener('input',()=>{if($('t').value.endsWith('@'))getNames(sugg
 // Soundboard
 const BUILTIN={Beep:[[880,200]],Cut:[[200,70],[90,120]],Ding:[[1200,120],[1600,250]],Buzzer:[[110,600]],Win:[[523,120],[659,120],[784,300]]};
 function playFx(tone,url){
- if(url){const a=new Audio(url);a.volume=level('app');if(a.setSinkId&&pref('spk'))a.setSinkId(pref('spk')).catch(()=>{});a.play().catch(()=>{});return}
+ if(url){const a=new Audio(url);a.volume=level('app');const out=pref('spk2')||pref('spk');if(a.setSinkId&&out)a.setSinkId(out).catch(()=>{});a.play().catch(()=>{});return}
  let wait=0;(BUILTIN[tone]||[]).forEach(([f,d])=>{setTimeout(()=>playTone(f,d),wait);wait+=d});
 }
 const mySounds=()=>{try{return JSON.parse(pref('sounds')||'[]')}catch(e){return []}};
@@ -2005,13 +2028,53 @@ function chatWallpaper(){
  };
  file.click();
 }
+// Keyboard shortcuts: Alt+Shift+letter, chosen by each user
+function nextWallpaper(){
+ const k=cur&&stored('wall_'+cur)?'wall_'+cur:'wall';
+ const i=WALLS.findIndex(id=>(stored(k)||'').includes('/id/'+id+'/'));
+ stored(k,`https://picsum.photos/id/${WALLS[(i+1)%WALLS.length]}/1600/900`);applyTheme();
+}
+const KEYS=[
+ ['wall','Change wallpaper','B',nextWallpaper],
+ ['mute','Mute / unmute mic','M',()=>{if(inCall&&mic)toggleMic()}],
+ ['theme','Open theme','Y',()=>openTheme()]
+];
+const keyOf=([id,,def])=>pref('key_'+id)||def;
+let waiting=null;
+function openKeys(){
+ const p=popup('⌨️ Keybinds');
+ p.add(mk('p','','Click a shortcut, then press a new letter.'));
+ KEYS.forEach(row=>{
+  const b=mk('button','dlg-no'),show=()=>b.textContent=row[1]+': Alt+Shift+'+keyOf(row);
+  b.onclick=()=>{
+   waiting?.show();b.textContent='Press a letter (Esc to cancel)';
+   waiting={show,set:l=>{
+    if(KEYS.some(o=>o!==row&&keyOf(o)===l))return say('That letter is already used.');
+    pref('key_'+row[0],l);
+   },el:b};
+  };
+  show();p.add(b);
+ });
+}
+document.addEventListener('keydown',e=>{
+ const l=/^Key[A-Z]$/.test(e.code)?e.code.slice(3):'';
+ if(waiting&&!waiting.el.isConnected)waiting=null;
+ if(waiting){
+  if(!l&&e.key!=='Escape')return;
+  e.preventDefault();if(l)waiting.set(l);waiting.show();waiting=null;return;
+ }
+ if(!e.altKey||!e.shiftKey||e.ctrlKey||e.repeat)return;
+ const row=KEYS.find(r=>keyOf(r)===l);
+ if(row){e.preventDefault();row[3]()}
+});
 function addWallButtons(){
  document.querySelectorAll('.profile-panel,.profile-actions').forEach(host=>{
   if(host.querySelector('.wallbtn'))return;
   const set=mk('button','alt wallbtn','🖼 Chat wallpaper'),del=mk('button','alt','Remove wallpaper');
   set.onclick=chatWallpaper;
   del.onclick=()=>{stored('wall_'+cur,'');applyTheme()};
-  host.append(set,del);
+  const keys=mk('button','alt','⌨️ Keybinds');keys.onclick=openKeys;
+  host.append(set,del,keys);
  });
 }
 ['mem','modal'].forEach(x=>new MutationObserver(addWallButtons).observe($(x),{childList:true,subtree:true}));
@@ -2021,7 +2084,7 @@ new MutationObserver(()=>{if(cur!==wallRoom){wallRoom=cur;applyTheme()}}).observ
 <script>
 function openMenu(){
  const p=popup('☰ Menu'),grid=mk('div','menugrid');
- [['🎵 Music',openMusic],['🎨 Theme',openTheme],['🎙 Voice & sound',openVoice],['🔊 Soundboard',openBoard],['😺 Stickers & emojis',openStickers],['🔍 Find servers',openDiscover],['👤 Switch account',openAccounts]].forEach(([label,run])=>{
+ [['🎵 Music',openMusic],['🎨 Theme',openTheme],['🎙 Voice & sound',openVoice],['🔊 Soundboard',openBoard],['😺 Stickers & emojis',openStickers],['🔍 Find servers',openDiscover],['👤 Switch account',openAccounts],['⌨️ Keybinds',openKeys]].forEach(([label,run])=>{
   const b=mk('button','dlg-no',label);b.onclick=()=>{p.close();run()};grid.append(b);
  });
  p.add(grid);
