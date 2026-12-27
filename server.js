@@ -665,12 +665,12 @@ io.on('connection',s=>{
       res.on('data',d=>body+=d);
       res.on('end',()=>{
         try{
-          if(res.statusCode!==200)throw Error('status '+res.statusCode);
+          if(res.statusCode!==200){let why='';try{const er=JSON.parse(body).error;why=er.errors?.[0]?.reason||er.message}catch(e){}throw Error(res.statusCode+' '+why)}
           const list=JSON.parse(body).items.map(x=>({id:x.id.videoId,title:x.snippet.title,by:x.snippet.channelTitle}));
           ytCache.set(q,list);
           if(ytCache.size>200)ytCache.delete(ytCache.keys().next().value);
           cb?.({list});
-        }catch(e){console.log('YouTube search failed:',e.message);cb?.({err:'Search failed. The daily limit may be used up.'})}
+        }catch(e){console.log('YouTube search failed:',e.message);cb?.({err:'Search failed: '+e.message.slice(0,150)})}
       });
     }).on('error',()=>cb?.({err:'Search failed.'}));
   });
