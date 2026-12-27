@@ -15,7 +15,6 @@ try{
   });
 }catch(e){}
 
-process.env.YT_KEY='AIzaSyCOSA7fSwomGuODtxd-LRXGOr1mNnZ97-4';
 const app=express();
 const srv=http.createServer(app);
 const io=new Server(srv,{perMessageDeflate:{threshold:2048},maxHttpBufferSize:16e6});
@@ -632,7 +631,7 @@ io.on('connection',s=>{
     const a=s.u&&aud(room,s.u);
     if(!a||Date.now()-lastFx<1000||!['sound','music'].includes(type))return;
     url=String(url||'');
-    if(url&&!/^(\/attachment\/[a-f0-9]+$|https:\/\/api\.audius\.co\/)/.test(url))return;
+    if(url&&!/^(\/attachment\/[a-f0-9]+$|https:\/\/api\.audius\.co\/|yt:[\w-]{11}$)/.test(url))return;
     lastFx=Date.now();
     const x={room,type,url,tone:String(tone||''),time:Number(time)||0,name:String(name||'').slice(0,80),from:db.users[s.u].name};
     a.filter(k=>k!==s.u).forEach(k=>io.to('u:'+k).emit('fx',x));
