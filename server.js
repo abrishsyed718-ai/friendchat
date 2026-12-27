@@ -115,6 +115,13 @@ async function load(){
     await pool.query('create table if not exists kv(k text primary key,v jsonb)');
     await pool.query('create table if not exists media(id text primary key,data bytea)');
 
+    // API keys can also live in the database: table kv, row 'keys'
+    const keys=await pool.query("select v from kv where k='keys'");
+    for(const n of ['YT_KEY','GIPHY_KEY']){
+      const v=keys.rows[0]?.v?.[n];
+      if(v&&!process.env[n])process.env[n]=String(v).trim();
+    }
+
     const r=await pool.query("select v from kv where k='db'");
     if(r.rows[0])db=r.rows[0].v;
 
